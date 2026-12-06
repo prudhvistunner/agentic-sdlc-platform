@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -152,6 +151,50 @@ class WorkflowPersistenceIntegrationTests {
                 "Existing", "Existing description", "Existing rationale", null, "PROPOSED", null, 1));
         assertThrows(InvalidRequestException.class,
                 () -> integrityValidator.validateSupersedes(second.getId(), existing.getId()));
+    }
+
+    @Test
+    void databaseCheckConstraintsRejectInvalidVersionAndRetryValues() {
+        WorkflowRun workflow = workflowRepository.saveAndFlush(new WorkflowRun("Constraints", "Constraints", "Constraints", ScenarioType.GREENFIELD));
+
+        assertThrows(RuntimeException.class, () -> {
+            entityManager.createNativeQuery(
+                    "UPDATE workflow_runs SET requirement_version = 0 WHERE id = :id")
+                    .setParameter("id", workflow.getId())
+                    .executeUpdate();
+            entityManager.flush();
+        });
+
+        WorkflowTask task = new WorkflowTask(workflow.getId(), "Constraint task", null,
+                TaskType.TESTING, RiskLevel.LOW, false, 10, 1);
+        taskRepository.saveAndFlush(task);
+
+        assertThrows(RuntimeException.class, () -> {
+            entityManager.createNativeQuery(
+                    "UPDATE workflow_tasks SET attempt_count = 12, max_retries = 10 WHERE id = :id")
+                    .setParameter("id", task.getId())
+                    .executeUpdate();
+            entityManager.flush();
+        });
+    }
+
+    @Test
+    void supersededDecisionReferencesExistingSameWorkflowDecisionAndPreservesHistory() {
+        WorkflowRun workflow = workflowRepository.saveAndFlush(new WorkflowRun("Decisions", "Decisions", "Decisions", ScenarioType.GREENFIELD));
+        ArchitectureDecision original = decisionRepository.saveAndFlush(new ArchitectureDecision(workflow.getId(), null,
+                "Original decision", "Original description", "Original rationale", null, "PROPOSED", null, 1));
+
+        com.agenticsdlc.orchestrator.workflow.WorkflowDomainIntegrityValidator validator =
+                new com.agenticsdlc.orchestrator.workflow.WorkflowDomainIntegrityValidator(taskRepository, decisionRepository);
+        validator.validateSupersedes(workflow.getId(), original.getId());
+
+        ArchitectureDecision replacement = decisionRepository.saveAndFlush(new ArchitectureDecision(workflow.getId(), null,
+                "Replacement decision", "Replacement description", "Replacement rationale", null,
+                "PROPOSED", original.getId(), 2));
+
+        assertEquals(original.getId(), replacement.getSupersedesDecisionId());
+        assertTrue(decisionRepository.findById(original.getId()).isPresent());
+        assertEquals("Original decision", decisionRepository.findById(original.getId()).get().getDecisionTitle());
     }
 
     @Test

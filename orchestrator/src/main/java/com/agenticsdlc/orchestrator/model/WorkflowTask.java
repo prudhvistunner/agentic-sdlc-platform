@@ -19,10 +19,14 @@ import jakarta.persistence.Version;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException;
+
 @Entity
-@Check(constraints = "max_retries >= 0 AND attempt_count >= 0 AND attempt_count <= max_retries + 1 AND plan_version > 0")
+@Check(constraints = "max_retries >= 0 AND max_retries <= 10 AND attempt_count >= 0 AND attempt_count <= max_retries + 1 AND plan_version > 0")
 @Table(name = "workflow_tasks", indexes = {
         @Index(name = "idx_task_workflow_plan", columnList = "workflowRunId,planVersion"),
         @Index(name = "idx_task_active_status", columnList = "workflowRunId,planVersion,status")
@@ -102,6 +106,30 @@ public class WorkflowTask {
     protected WorkflowTask() {
     }
 
+    public static final int MAX_ADDITIONAL_RETRIES = 10;
+
+    private static final Map<TaskStatus, Set<TaskStatus>> ALLOWED_TRANSITIONS = Map.ofEntries(
+            Map.entry(TaskStatus.PENDING, Set.of(TaskStatus.READY, TaskStatus.AWAITING_APPROVAL,
+                    TaskStatus.BLOCKED, TaskStatus.INVALIDATED, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.READY, Set.of(TaskStatus.AWAITING_APPROVAL, TaskStatus.RUNNING,
+                    TaskStatus.BLOCKED, TaskStatus.INVALIDATED, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.AWAITING_APPROVAL, Set.of(TaskStatus.READY, TaskStatus.RUNNING,
+                    TaskStatus.BLOCKED, TaskStatus.INVALIDATED, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.RUNNING, Set.of(TaskStatus.SUCCEEDED, TaskStatus.FAILED,
+                    TaskStatus.BLOCKED, TaskStatus.INVALIDATED)),
+            Map.entry(TaskStatus.SUCCEEDED, Set.of(TaskStatus.INVALIDATED, TaskStatus.ROLLED_BACK)),
+            Map.entry(TaskStatus.FAILED, Set.of(TaskStatus.RETRY_PENDING, TaskStatus.BLOCKED,
+                    TaskStatus.INVALIDATED, TaskStatus.ROLLED_BACK, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.RETRY_PENDING, Set.of(TaskStatus.READY, TaskStatus.RUNNING,
+                    TaskStatus.BLOCKED, TaskStatus.INVALIDATED)),
+            Map.entry(TaskStatus.BLOCKED, Set.of(TaskStatus.READY, TaskStatus.INVALIDATED,
+                    TaskStatus.ROLLED_BACK, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.INVALIDATED, Set.of(TaskStatus.RETRY_PENDING, TaskStatus.READY,
+                    TaskStatus.BLOCKED, TaskStatus.SKIPPED)),
+            Map.entry(TaskStatus.ROLLED_BACK, Set.of(TaskStatus.RETRY_PENDING, TaskStatus.BLOCKED,
+                    TaskStatus.INVALIDATED, TaskStatus.SKIPPED))
+    );
+
     public WorkflowTask(UUID workflowRunId, String taskName, String description, TaskType taskType,
                         RiskLevel riskLevel, boolean approvalRequired, int maxRetries, int planVersion) {
         if (workflowRunId == null) throw new IllegalArgumentException("Workflow identifier is required");
@@ -109,6 +137,9 @@ public class WorkflowTask {
         if (taskName.length() > 255) throw new IllegalArgumentException("Task name must not exceed 255 characters");
         if (taskType == null || riskLevel == null) throw new IllegalArgumentException("Task type and risk level are required");
         if (maxRetries < 0) throw new IllegalArgumentException("Maximum retries cannot be negative");
+        if (maxRetries > MAX_ADDITIONAL_RETRIES) {
+            throw new IllegalArgumentException("Maximum retries cannot exceed " + MAX_ADDITIONAL_RETRIES);
+        }
         if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
         this.workflowRunId = workflowRunId;
         this.taskName = taskName;
@@ -158,25 +189,35 @@ public class WorkflowTask {
     public void setOutputContext(String outputContext) { this.outputContext = outputContext; }
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
 
-    public void applyLifecycleStatus(TaskStatus status, Instant timestamp) {
-        if (status == null || timestamp == null) throw new IllegalArgumentException("Status and timestamp are required");
-        this.status = status;
-
-        if (status == TaskStatus.RUNNING && startedAt == null) {
-            startedAt = timestamp;
+    public void transitionTo(TaskStatus target, Instant timestamp) {
+        if (target == null || timestamp == null) {
+            throw new IllegalArgumentException("Target status and timestamp are required");
+        }
+        if (status == target) {
+            throw new InvalidStateTransitionException("Task is already in state " + target);
+        }
+        if (!ALLOWED_TRANSITIONS.getOrDefault(status, Set.of()).contains(target)) {
+            throw new InvalidStateTransitionException("Task transition " + status + " -> " + target + " is not allowed");
         }
 
-        if (status == TaskStatus.SUCCEEDED || status == TaskStatus.FAILED
-                || status == TaskStatus.INVALIDATED || status == TaskStatus.ROLLED_BACK
-                || status == TaskStatus.SKIPPED) {
+        if (target == TaskStatus.RUNNING) {
+            recordAttempt(timestamp);
+            if (startedAt == null) {
+                startedAt = timestamp;
+            }
+        }
+
+        status = target;
+        if (target == TaskStatus.SUCCEEDED || target == TaskStatus.FAILED
+                || target == TaskStatus.INVALIDATED || target == TaskStatus.ROLLED_BACK
+                || target == TaskStatus.SKIPPED) {
             completedAt = timestamp;
         } else {
             completedAt = null;
         }
     }
 
-    public void recordAttempt(Instant timestamp) {
-        if (timestamp == null) throw new IllegalArgumentException("Attempt timestamp is required");
+    private void recordAttempt(Instant timestamp) {
         int totalAllowedAttempts = maxRetries + 1;
         if (attemptCount >= totalAllowedAttempts) {
             throw new IllegalArgumentException("Maximum attempt count has been reached");

@@ -55,27 +55,60 @@ class LifecycleServiceTests {
 
     @Test
     void retryAttemptBoundariesUseInitialAttemptPlusConfiguredRetries() {
+        TaskLifecycleService lifecycle = new TaskLifecycleService();
         WorkflowTask zeroRetry = new WorkflowTask(java.util.UUID.randomUUID(), "No retry", null,
                 TaskType.TESTING, RiskLevel.LOW, false, 0, 1);
-        zeroRetry.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        lifecycle.transition(zeroRetry, TaskStatus.READY, java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        lifecycle.transition(zeroRetry, TaskStatus.RUNNING, java.time.Instant.parse("2026-01-01T00:00:00Z"));
         assertEquals(1, zeroRetry.getAttemptCount());
+        lifecycle.transition(zeroRetry, TaskStatus.FAILED, java.time.Instant.parse("2026-01-01T00:00:01Z"));
+        lifecycle.transition(zeroRetry, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:01Z"));
         assertThrows(IllegalArgumentException.class,
-                () -> zeroRetry.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:01Z")));
+                () -> lifecycle.transition(zeroRetry, TaskStatus.RUNNING,
+                        java.time.Instant.parse("2026-01-01T00:00:02Z")));
 
         WorkflowTask twoRetries = new WorkflowTask(java.util.UUID.randomUUID(), "Two retries", null,
                 TaskType.TESTING, RiskLevel.MEDIUM, false, 2, 1);
-        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
-        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:01Z"));
-        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:02Z"));
+        lifecycle.transition(twoRetries, TaskStatus.READY, java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RUNNING, java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        lifecycle.transition(twoRetries, TaskStatus.FAILED, java.time.Instant.parse("2026-01-01T00:00:01Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:01Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RUNNING, java.time.Instant.parse("2026-01-01T00:00:01Z"));
+        lifecycle.transition(twoRetries, TaskStatus.FAILED, java.time.Instant.parse("2026-01-01T00:00:02Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:02Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RUNNING, java.time.Instant.parse("2026-01-01T00:00:02Z"));
         assertEquals(3, twoRetries.getAttemptCount());
+        lifecycle.transition(twoRetries, TaskStatus.FAILED, java.time.Instant.parse("2026-01-01T00:00:03Z"));
+        lifecycle.transition(twoRetries, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:03Z"));
         assertThrows(IllegalArgumentException.class,
-                () -> twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:03Z")));
+                () -> lifecycle.transition(twoRetries, TaskStatus.RUNNING,
+                        java.time.Instant.parse("2026-01-01T00:00:04Z")));
         assertThrows(IllegalArgumentException.class,
                 () -> new WorkflowTask(java.util.UUID.randomUUID(), "Negative", null,
                         TaskType.TESTING, RiskLevel.LOW, false, -1, 1));
         assertThrows(IllegalArgumentException.class,
                 () -> new WorkflowTask(java.util.UUID.randomUUID(), "Bad plan", null,
                         TaskType.TESTING, RiskLevel.LOW, false, 0, 0));
+        new WorkflowTask(java.util.UUID.randomUUID(), "Maximum retries", null,
+                TaskType.TESTING, RiskLevel.LOW, false,
+                WorkflowTask.MAX_ADDITIONAL_RETRIES, 1);
+        assertThrows(IllegalArgumentException.class,
+                () -> new WorkflowTask(java.util.UUID.randomUUID(), "Too many retries", null,
+                        TaskType.TESTING, RiskLevel.LOW, false,
+                        WorkflowTask.MAX_ADDITIONAL_RETRIES + 1, 1));
+    }
+
+    @Test
+    void directEntityTransitionsCannotBypassLifecycleRules() {
+        java.time.Instant timestamp = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        WorkflowRun workflow = new WorkflowRun("Test", "Requirement", "Requirement", ScenarioType.GREENFIELD);
+        assertThrows(InvalidStateTransitionException.class,
+                () -> workflow.transitionTo(WorkflowStatus.RUNNING, timestamp));
+
+        WorkflowTask task = new WorkflowTask(java.util.UUID.randomUUID(), "Task", null,
+                TaskType.TESTING, RiskLevel.LOW, false, 0, 1);
+        assertThrows(InvalidStateTransitionException.class,
+                () -> task.transitionTo(TaskStatus.SUCCEEDED, timestamp));
     }
 
     @Test

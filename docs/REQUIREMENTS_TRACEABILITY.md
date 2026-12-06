@@ -22,9 +22,9 @@ Status meanings:
 | XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
 | DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
-| BR-001 | Bounded retries | NOT_IMPLEMENTED | No retry policy or executor is implemented. |
+| BR-001 | Bounded retries | PARTIAL_IMPLEMENTED | WorkflowTask validates and bounds additional retry attempts, but no retry scheduler or execution policy is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
-| RB-001 | Rollback | NOT_IMPLEMENTED | No rollback mechanism is implemented. |
+| RB-001 | Rollback | PARTIAL_IMPLEMENTED | ROLLED_BACK task and workflow states and timestamps exist, but no rollback executor or compensation mechanism is implemented. |
 | SS-001 | Safe-stop | NOT_IMPLEMENTED | No safe-stop mechanism is implemented. |
 | SCC-001 | Security, compliance and change control | NOT_IMPLEMENTED | No security, compliance, or change-control policy implementation is present. |
 | AL-001 | Audit logging and traceability | NOT_IMPLEMENTED | No audit event model or logging implementation is present. |

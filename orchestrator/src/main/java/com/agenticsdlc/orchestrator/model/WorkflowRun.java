@@ -14,7 +14,11 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.annotations.Check;
 
 import java.time.Instant;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+
+import com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException;
 
 @Entity
 @Check(constraints = "requirement_version > 0 AND plan_version > 0")
@@ -74,6 +78,27 @@ public class WorkflowRun {
     protected WorkflowRun() {
     }
 
+    private static final Map<WorkflowStatus, Set<WorkflowStatus>> ALLOWED_TRANSITIONS = Map.ofEntries(
+            Map.entry(WorkflowStatus.CREATED, Set.of(WorkflowStatus.ANALYZING, WorkflowStatus.REJECTED,
+                    WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.ANALYZING, Set.of(WorkflowStatus.AWAITING_CLARIFICATION,
+                    WorkflowStatus.PLANNING, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.AWAITING_CLARIFICATION, Set.of(WorkflowStatus.ANALYZING,
+                    WorkflowStatus.REJECTED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.PLANNING, Set.of(WorkflowStatus.AWAITING_APPROVAL,
+                    WorkflowStatus.RUNNING, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.AWAITING_APPROVAL, Set.of(WorkflowStatus.RUNNING,
+                    WorkflowStatus.REJECTED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.RUNNING, Set.of(WorkflowStatus.VALIDATING, WorkflowStatus.REPLANNING,
+                    WorkflowStatus.ROLLING_BACK, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.VALIDATING, Set.of(WorkflowStatus.COMPLETED, WorkflowStatus.REPLANNING,
+                    WorkflowStatus.ROLLING_BACK, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.REPLANNING, Set.of(WorkflowStatus.PLANNING, WorkflowStatus.RUNNING,
+                    WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
+            Map.entry(WorkflowStatus.ROLLING_BACK, Set.of(WorkflowStatus.FAILED,
+                    WorkflowStatus.SAFE_STOPPED, WorkflowStatus.REJECTED))
+    );
+
     public WorkflowRun(String name, String originalRequirement, String normalizedRequirement,
                        ScenarioType scenarioType) {
         if (name == null || name.isBlank()) throw new IllegalArgumentException("Workflow name is required");
@@ -128,18 +153,27 @@ public class WorkflowRun {
         this.planVersion = planVersion;
     }
 
-    public void applyLifecycleStatus(WorkflowStatus status, Instant timestamp) {
-        if (status == null || timestamp == null) throw new IllegalArgumentException("Status and timestamp are required");
-        this.status = status;
-        if (this.startedAt == null && status != WorkflowStatus.CREATED
-                && status != WorkflowStatus.REJECTED && status != WorkflowStatus.SAFE_STOPPED) {
-            this.startedAt = timestamp;
+    public void transitionTo(WorkflowStatus target, Instant timestamp) {
+        if (target == null || timestamp == null) {
+            throw new IllegalArgumentException("Target status and timestamp are required");
         }
-        if (status == WorkflowStatus.COMPLETED || status == WorkflowStatus.FAILED
-                || status == WorkflowStatus.SAFE_STOPPED || status == WorkflowStatus.REJECTED) {
-            this.completedAt = timestamp;
+        if (status == target) {
+            throw new InvalidStateTransitionException("Workflow is already in state " + target);
+        }
+        if (!ALLOWED_TRANSITIONS.getOrDefault(status, Set.of()).contains(target)) {
+            throw new InvalidStateTransitionException("Workflow transition " + status + " -> " + target + " is not allowed");
+        }
+
+        status = target;
+        if (startedAt == null && target != WorkflowStatus.CREATED
+                && target != WorkflowStatus.REJECTED && target != WorkflowStatus.SAFE_STOPPED) {
+            startedAt = timestamp;
+        }
+        if (target == WorkflowStatus.COMPLETED || target == WorkflowStatus.FAILED
+                || target == WorkflowStatus.SAFE_STOPPED || target == WorkflowStatus.REJECTED) {
+            completedAt = timestamp;
         } else {
-            this.completedAt = null;
+            completedAt = null;
         }
     }
 

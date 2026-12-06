@@ -2,7 +2,7 @@
 
 ## Current scope
 
-The initial implementation provides a Spring Boot Maven foundation for the orchestrator only. It does not yet contain agents or a workflow engine.
+The current implementation provides a Spring Boot orchestrator foundation with persisted workflow, task, dependency, context, and architecture-decision domain models. Lifecycle transitions are centralized on the workflow and task entities, and REST APIs support workflow creation and inspection. It does not yet contain agents, task execution, or a workflow engine.
 
 ## Separation between orchestrator and target application
 
