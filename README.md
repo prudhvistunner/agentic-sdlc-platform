@@ -1,1 +1,62 @@
 # Agentic SDLC Engineering Platform
+
+## Purpose
+
+This repository is for a governed Agentic SDLC Engineering Platform. The orchestrator is intended to coordinate requirement understanding, planning, agents, tools, governance, workflow state, approvals, auditability, and controlled software delivery across greenfield, brownfield, and ambiguous scenarios.
+
+The target application must remain separated from the orchestrator. The `url-shortener` directory is reserved for a future example application and is intentionally not implemented in this initial foundation.
+
+## Technology stack
+
+- Java 17
+- Spring Boot 3.5.16
+- Maven
+- Spring Web
+- Spring Validation
+- Spring Data JPA
+- Spring Boot Actuator
+- H2 (file-based for local workflow persistence and in-memory for tests)
+
+Python, Node.js, Lombok, and unnecessary frameworks are not used in this foundation.
+
+## Current implementation status
+
+Implemented:
+
+- Root Maven parent and aggregator POM
+- Initial `orchestrator` Maven module
+- Spring Boot application entry point
+- Package boundaries for future platform components
+- File-based H2 and Actuator configuration
+- Isolated in-memory H2 test configuration
+- Application context and actuator health test sources
+- Initial architecture and requirements traceability documents
+
+Not implemented:
+
+- Agents and workflow engine
+- Requirement decomposition and brownfield analysis
+- Dependency scheduling or synchronization
+- Human approval and change-control workflows
+- Retry, fallback, rollback, safe-stop, audit, and metrics implementations
+- URL shortener target application
+
+The complete traceability status is in `docs/REQUIREMENTS_TRACEABILITY.md`.
+
+## Initial Maven build
+
+Java 17 and Maven must be available in the terminal.
+
+```powershell
+mvn -version
+mvn clean test
+mvn spring-boot:run -pl orchestrator
+```
+
+The orchestrator listens on `127.0.0.1:8080`. Health is available at:
+
+```text
+http://127.0.0.1:8080/actuator/health
+```
+
+Build commands must be run only with the applicable human approval required for this environment.
