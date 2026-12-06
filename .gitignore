@@ -1,0 +1,31 @@
+# Java
+target/
+*.class
+
+# Python
+__pycache__/
+.venv/
+venv/
+*.pyc
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime
+*.log
+*.db
+*.sqlite
+*.sqlite3
+
+# Internal assignment documents
+*.pdf
