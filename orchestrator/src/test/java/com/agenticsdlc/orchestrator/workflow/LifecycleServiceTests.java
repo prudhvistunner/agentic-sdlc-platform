@@ -23,6 +23,8 @@ class LifecycleServiceTests {
 
         lifecycle.transition(workflow, WorkflowStatus.ANALYZING);
         lifecycle.transition(workflow, WorkflowStatus.PLANNING);
+        lifecycle.transition(workflow, WorkflowStatus.AWAITING_APPROVAL);
+        lifecycle.transition(workflow, WorkflowStatus.RUNNING);
         lifecycle.transition(workflow, WorkflowStatus.VALIDATING);
 
         assertEquals(WorkflowStatus.VALIDATING, workflow.getStatus());

@@ -16,11 +16,11 @@ import com.agenticsdlc.orchestrator.repository.WorkflowRunRepository;
 import com.agenticsdlc.orchestrator.repository.WorkflowTaskRepository;
 import com.agenticsdlc.orchestrator.workflow.TaskDependencyValidator;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.OptimisticLockException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -124,7 +124,7 @@ class WorkflowPersistenceIntegrationTests {
         entityManager.clear();
 
         stale.setName("Stale update");
-        assertThrows(ObjectOptimisticLockingFailureException.class, () -> {
+        assertThrows(OptimisticLockException.class, () -> {
             entityManager.merge(stale);
             entityManager.flush();
         });
