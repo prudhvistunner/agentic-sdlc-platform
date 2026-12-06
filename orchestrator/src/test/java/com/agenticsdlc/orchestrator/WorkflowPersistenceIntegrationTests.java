@@ -108,6 +108,49 @@ class WorkflowPersistenceIntegrationTests {
     }
 
     @Test
+    void rejectDuplicateAndIncompatiblePlanDependencies() {
+        WorkflowRun workflow = workflowRepository.saveAndFlush(new WorkflowRun("Dependencies", "Dependencies", "Dependencies", ScenarioType.GREENFIELD));
+        WorkflowTask first = taskRepository.saveAndFlush(new WorkflowTask(workflow.getId(), "First", null,
+                TaskType.REQUIREMENT_ANALYSIS, RiskLevel.LOW, false, 0, 1));
+        WorkflowTask second = taskRepository.saveAndFlush(new WorkflowTask(workflow.getId(), "Second", null,
+                TaskType.IMPLEMENTATION, RiskLevel.MEDIUM, false, 0, 1));
+
+        dependencyValidator.validate(workflow.getId(), second.getId(), first.getId(), 1);
+        dependencyRepository.saveAndFlush(new TaskDependency(workflow.getId(), second.getId(), first.getId(), 1));
+
+        assertThrows(com.agenticsdlc.orchestrator.exception.InvalidRequestException.class,
+                () -> dependencyValidator.validate(workflow.getId(), second.getId(), first.getId(), 1));
+        assertThrows(com.agenticsdlc.orchestrator.exception.InvalidRequestException.class,
+                () -> dependencyValidator.validate(workflow.getId(), second.getId(), first.getId(), 2));
+    }
+
+    @Test
+    void rejectCrossWorkflowContextSourceAndSupersededDecision() {
+        WorkflowRun first = workflowRepository.saveAndFlush(new WorkflowRun("First", "First", "First", ScenarioType.GREENFIELD));
+        WorkflowRun second = workflowRepository.saveAndFlush(new WorkflowRun("Second", "Second", "Second", ScenarioType.BROWNFIELD));
+        WorkflowTask firstTask = taskRepository.saveAndFlush(new WorkflowTask(first.getId(), "First task", null,
+                TaskType.ARCHITECTURE_DESIGN, RiskLevel.HIGH, false, 0, 1));
+        WorkflowTask secondTask = taskRepository.saveAndFlush(new WorkflowTask(second.getId(), "Second task", null,
+                TaskType.TESTING, RiskLevel.MEDIUM, false, 0, 1));
+
+        com.agenticsdlc.orchestrator.workflow.WorkflowDomainIntegrityValidator integrityValidator =
+                new com.agenticsdlc.orchestrator.workflow.WorkflowDomainIntegrityValidator(taskRepository, decisionRepository);
+
+        assertThrows(InvalidRequestException.class,
+                () -> integrityValidator.validateSourceTask(first.getId(), secondTask.getId(), 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WorkflowContext(first.getId(), firstTask.getId(), "", "value", 1, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ArchitectureDecision(first.getId(), firstTask.getId(), "Title", "Description", "Rationale",
+                        null, "PROPOSED", null, 0));
+
+        ArchitectureDecision existing = decisionRepository.saveAndFlush(new ArchitectureDecision(first.getId(), firstTask.getId(),
+                "Existing", "Existing description", "Existing rationale", null, "PROPOSED", null, 1));
+        assertThrows(InvalidRequestException.class,
+                () -> integrityValidator.validateSupersedes(second.getId(), existing.getId()));
+    }
+
+    @Test
     void optimisticLockRejectsStaleUpdate() {
         WorkflowRun saved = workflowRepository.saveAndFlush(new WorkflowRun("Lock", "Lock", "Lock", ScenarioType.GREENFIELD));
         UUID id = saved.getId();

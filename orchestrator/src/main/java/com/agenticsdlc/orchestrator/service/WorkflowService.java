@@ -12,6 +12,7 @@ import com.agenticsdlc.orchestrator.repository.WorkflowRunRepository;
 import com.agenticsdlc.orchestrator.repository.WorkflowTaskRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +57,8 @@ public class WorkflowService {
         if (page < 0 || size < 1 || size > 100) {
             throw new IllegalArgumentException("page must be >= 0 and size must be between 1 and 100");
         }
-        Page<WorkflowRun> workflows = workflowRepository.findAll(PageRequest.of(page, size));
+        Sort sort = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
+        Page<WorkflowRun> workflows = workflowRepository.findAll(PageRequest.of(page, size, sort));
         return new PageResponse<>(
                 workflows.getContent().stream().map(this::toResponse).toList(),
                 workflows.getNumber(), workflows.getSize(),
@@ -65,10 +67,9 @@ public class WorkflowService {
 
     @Transactional(readOnly = true)
     public List<WorkflowTaskResponse> getTasks(UUID workflowId) {
-        if (!workflowRepository.existsById(workflowId)) {
-            throw new ResourceNotFoundException("Workflow " + workflowId + " was not found");
-        }
-        return taskRepository.findByWorkflowRunId(workflowId).stream()
+        WorkflowRun workflow = workflowRepository.findById(workflowId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
+        return taskRepository.findByWorkflowRunIdAndPlanVersion(workflowId, workflow.getPlanVersion()).stream()
                 .map(this::toTaskResponse)
                 .toList();
     }

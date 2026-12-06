@@ -11,15 +11,17 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Check(constraints = "contextVersion > 0 AND planVersion > 0")
 @Table(name = "workflow_context", indexes = {
-        @Index(name = "idx_context_workflow", columnList = "workflowRunId"),
-        @Index(name = "idx_context_lookup", columnList = "workflowRunId,contextKey,contextVersion")
+        @Index(name = "idx_context_lookup", columnList = "workflowRunId,contextKey,contextVersion"),
+        @Index(name = "idx_context_workflow_plan", columnList = "workflowRunId,planVersion")
 }, uniqueConstraints = {
         @UniqueConstraint(name = "uk_context_version", columnNames = {"workflowRunId", "contextKey", "contextVersion", "planVersion"})
 })
@@ -66,6 +68,11 @@ public class WorkflowContext {
 
     public WorkflowContext(UUID workflowRunId, UUID sourceTaskId, String contextKey,
                            String contextValue, int contextVersion, int planVersion) {
+        if (workflowRunId == null) throw new IllegalArgumentException("Workflow identifier is required");
+        if (contextKey == null || contextKey.isBlank()) throw new IllegalArgumentException("Context key is required");
+        if (contextValue == null) throw new IllegalArgumentException("Context value is required");
+        if (contextVersion <= 0) throw new IllegalArgumentException("Context version must be positive");
+        if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
         this.workflowRunId = workflowRunId;
         this.sourceTaskId = sourceTaskId;
         this.contextKey = contextKey;

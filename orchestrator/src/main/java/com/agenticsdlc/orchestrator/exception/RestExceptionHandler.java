@@ -10,6 +10,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import jakarta.validation.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Instant;
@@ -25,7 +27,7 @@ public class RestExceptionHandler {
     }
 
     @ExceptionHandler({InvalidRequestException.class, IllegalArgumentException.class,
-            MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+            ConstraintViolationException.class, MethodArgumentTypeMismatchException.class})
     public ResponseEntity<ApiErrorResponse> handleBadRequest(Exception exception,
                                                               HttpServletRequest request) {
         return response(HttpStatus.BAD_REQUEST, "Invalid request", exception.getMessage(), request, List.of());
@@ -38,6 +40,20 @@ public class RestExceptionHandler {
                 .map(error -> error.getField() + ": " + error.getDefaultMessage())
                 .toList();
         return response(HttpStatus.BAD_REQUEST, "Invalid request", "Request validation failed", request, details);
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorResponse> handleMalformedJson(HttpMessageNotReadableException exception,
+                                                                 HttpServletRequest request) {
+        return response(HttpStatus.BAD_REQUEST, "Invalid request",
+                "Malformed JSON or invalid enum value", request, List.of());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiErrorResponse> handleDataIntegrity(DataIntegrityViolationException exception,
+                                                                HttpServletRequest request) {
+        return response(HttpStatus.CONFLICT, "Data integrity conflict",
+                "The requested data conflicts with persisted constraints", request, List.of());
     }
 
     @ExceptionHandler(InvalidStateTransitionException.class)

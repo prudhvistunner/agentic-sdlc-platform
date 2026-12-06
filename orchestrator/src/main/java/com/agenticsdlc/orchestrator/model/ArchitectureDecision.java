@@ -11,13 +11,14 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.annotations.Check;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Check(constraints = "planVersion > 0")
 @Table(name = "architecture_decisions", indexes = {
-        @Index(name = "idx_decision_workflow", columnList = "workflowRunId"),
         @Index(name = "idx_decision_workflow_plan", columnList = "workflowRunId,planVersion")
 })
 public class ArchitectureDecision {
@@ -73,6 +74,12 @@ public class ArchitectureDecision {
     public ArchitectureDecision(UUID workflowRunId, UUID sourceTaskId, String decisionTitle,
                                 String decisionDescription, String rationale, String alternativesConsidered,
                                 String decisionStatus, UUID supersedesDecisionId, int planVersion) {
+        if (workflowRunId == null) throw new IllegalArgumentException("Workflow identifier is required");
+        if (decisionTitle == null || decisionTitle.isBlank()) throw new IllegalArgumentException("Decision title is required");
+        if (decisionDescription == null || decisionDescription.isBlank()) throw new IllegalArgumentException("Decision description is required");
+        if (rationale == null || rationale.isBlank()) throw new IllegalArgumentException("Decision rationale is required");
+        if (decisionStatus == null || decisionStatus.isBlank()) throw new IllegalArgumentException("Decision status is required");
+        if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
         this.workflowRunId = workflowRunId;
         this.sourceTaskId = sourceTaskId;
         this.decisionTitle = decisionTitle;

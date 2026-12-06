@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class LifecycleServiceTests {
@@ -50,6 +51,60 @@ class LifecycleServiceTests {
         assertEquals(TaskStatus.READY, task.getStatus());
         assertThrows(InvalidStateTransitionException.class,
                 () -> lifecycle.transition(task, TaskStatus.SUCCEEDED));
+    }
+
+    @Test
+    void retryAttemptBoundariesUseInitialAttemptPlusConfiguredRetries() {
+        WorkflowTask zeroRetry = new WorkflowTask(java.util.UUID.randomUUID(), "No retry", null,
+                TaskType.TESTING, RiskLevel.LOW, false, 0, 1);
+        zeroRetry.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        assertEquals(1, zeroRetry.getAttemptCount());
+        assertThrows(IllegalArgumentException.class,
+                () -> zeroRetry.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:01Z")));
+
+        WorkflowTask twoRetries = new WorkflowTask(java.util.UUID.randomUUID(), "Two retries", null,
+                TaskType.TESTING, RiskLevel.MEDIUM, false, 2, 1);
+        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:01Z"));
+        twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:02Z"));
+        assertEquals(3, twoRetries.getAttemptCount());
+        assertThrows(IllegalArgumentException.class,
+                () -> twoRetries.recordAttempt(java.time.Instant.parse("2026-01-01T00:00:03Z")));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WorkflowTask(java.util.UUID.randomUUID(), "Negative", null,
+                        TaskType.TESTING, RiskLevel.LOW, false, -1, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new WorkflowTask(java.util.UUID.randomUUID(), "Bad plan", null,
+                        TaskType.TESTING, RiskLevel.LOW, false, 0, 0));
+    }
+
+    @Test
+    void timestampHandlingPreservesFirstStartAndClearsCompletionOnResume() {
+        TaskLifecycleService lifecycle = new TaskLifecycleService();
+        WorkflowTask task = new WorkflowTask(java.util.UUID.randomUUID(), "Timed task", null,
+                TaskType.IMPLEMENTATION, RiskLevel.HIGH, false, 2, 1);
+        java.time.Instant firstStart = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        java.time.Instant failure = java.time.Instant.parse("2026-01-01T00:00:10Z");
+
+        lifecycle.transition(task, TaskStatus.READY, firstStart);
+        lifecycle.transition(task, TaskStatus.RUNNING, firstStart);
+        lifecycle.transition(task, TaskStatus.FAILED, failure);
+        assertEquals(firstStart, task.getStartedAt());
+        assertEquals(failure, task.getCompletedAt());
+
+        lifecycle.transition(task, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:11Z"));
+        lifecycle.transition(task, TaskStatus.RUNNING, java.time.Instant.parse("2026-01-01T00:00:20Z"));
+        assertEquals(firstStart, task.getStartedAt());
+        assertNull(task.getCompletedAt());
+        assertEquals(2, task.getAttemptCount());
+
+        java.time.Instant success = java.time.Instant.parse("2026-01-01T00:00:30Z");
+        lifecycle.transition(task, TaskStatus.SUCCEEDED, success);
+        assertEquals(success, task.getCompletedAt());
+
+        lifecycle.transition(task, TaskStatus.ROLLED_BACK, java.time.Instant.parse("2026-01-01T00:00:40Z"));
+        lifecycle.transition(task, TaskStatus.RETRY_PENDING, java.time.Instant.parse("2026-01-01T00:00:41Z"));
+        assertNull(task.getCompletedAt());
     }
 
     @Test

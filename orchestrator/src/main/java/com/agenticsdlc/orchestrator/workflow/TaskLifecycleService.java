@@ -35,6 +35,10 @@ public class TaskLifecycleService {
     );
 
     public void transition(WorkflowTask task, TaskStatus target) {
+        transition(task, target, Instant.now());
+    }
+
+    public void transition(WorkflowTask task, TaskStatus target, Instant timestamp) {
         TaskStatus current = task.getStatus();
         if (current == target) {
             throw new InvalidStateTransitionException("Task is already in state " + target);
@@ -44,14 +48,10 @@ public class TaskLifecycleService {
             throw new InvalidStateTransitionException("Task transition " + current + " -> " + target + " is not allowed");
         }
 
-        if (task.getStartedAt() == null && target == TaskStatus.RUNNING) {
-            task.setStartedAt(Instant.now());
+        if (timestamp == null) throw new IllegalArgumentException("Transition timestamp is required");
+        if (target == TaskStatus.RUNNING) {
+            task.recordAttempt(timestamp);
         }
-        if (target == TaskStatus.SUCCEEDED || target == TaskStatus.FAILED
-                || target == TaskStatus.INVALIDATED || target == TaskStatus.ROLLED_BACK
-                || target == TaskStatus.SKIPPED) {
-            task.setCompletedAt(Instant.now());
-        }
-        task.setStatus(target);
+        task.applyLifecycleStatus(target, timestamp);
     }
 }

@@ -9,4 +9,7 @@ import java.util.UUID;
 public interface TaskDependencyRepository extends JpaRepository<TaskDependency, UUID> {
     List<TaskDependency> findByTaskId(UUID taskId);
     List<TaskDependency> findByWorkflowRunIdAndTaskId(UUID workflowRunId, UUID taskId);
+    List<TaskDependency> findByWorkflowRunIdAndPlanVersion(UUID workflowRunId, int planVersion);
+    boolean existsByWorkflowRunIdAndTaskIdAndDependsOnTaskIdAndPlanVersion(
+            UUID workflowRunId, UUID taskId, UUID dependsOnTaskId, int planVersion);
 }

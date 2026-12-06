@@ -9,6 +9,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Check;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
@@ -21,9 +22,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Check(constraints = "maxRetries >= 0 AND attemptCount >= 0 AND attemptCount <= maxRetries + 1 AND planVersion > 0")
 @Table(name = "workflow_tasks", indexes = {
-        @Index(name = "idx_task_workflow", columnList = "workflowRunId"),
-        @Index(name = "idx_task_workflow_status", columnList = "workflowRunId,status")
+        @Index(name = "idx_task_workflow_plan", columnList = "workflowRunId,planVersion"),
+        @Index(name = "idx_task_active_status", columnList = "workflowRunId,planVersion,status")
 }, uniqueConstraints = {
         @UniqueConstraint(name = "uk_workflow_task_name", columnNames = {"workflowRunId", "taskName", "planVersion"})
 })
@@ -102,6 +104,12 @@ public class WorkflowTask {
 
     public WorkflowTask(UUID workflowRunId, String taskName, String description, TaskType taskType,
                         RiskLevel riskLevel, boolean approvalRequired, int maxRetries, int planVersion) {
+        if (workflowRunId == null) throw new IllegalArgumentException("Workflow identifier is required");
+        if (taskName == null || taskName.isBlank()) throw new IllegalArgumentException("Task name is required");
+        if (taskName.length() > 255) throw new IllegalArgumentException("Task name must not exceed 255 characters");
+        if (taskType == null || riskLevel == null) throw new IllegalArgumentException("Task type and risk level are required");
+        if (maxRetries < 0) throw new IllegalArgumentException("Maximum retries cannot be negative");
+        if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
         this.workflowRunId = workflowRunId;
         this.taskName = taskName;
         this.description = description;
@@ -146,18 +154,36 @@ public class WorkflowTask {
     public Instant getCompletedAt() { return completedAt; }
     public long getVersion() { return version; }
 
-    public void setStatus(TaskStatus status) { this.status = status; }
-    public void setAttemptCount(int attemptCount) { this.attemptCount = attemptCount; }
     public void setInputContext(String inputContext) { this.inputContext = inputContext; }
     public void setOutputContext(String outputContext) { this.outputContext = outputContext; }
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
-    public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
-    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
 
-    public void incrementAttemptCount() {
-        if (attemptCount >= maxRetries) {
-            throw new IllegalArgumentException("Maximum retry count has been reached");
+    public void applyLifecycleStatus(TaskStatus status, Instant timestamp) {
+        if (status == null || timestamp == null) throw new IllegalArgumentException("Status and timestamp are required");
+        this.status = status;
+
+        if (status == TaskStatus.RUNNING && startedAt == null) {
+            startedAt = timestamp;
+        }
+
+        if (status == TaskStatus.SUCCEEDED || status == TaskStatus.FAILED
+                || status == TaskStatus.INVALIDATED || status == TaskStatus.ROLLED_BACK
+                || status == TaskStatus.SKIPPED) {
+            completedAt = timestamp;
+        } else {
+            completedAt = null;
+        }
+    }
+
+    public void recordAttempt(Instant timestamp) {
+        if (timestamp == null) throw new IllegalArgumentException("Attempt timestamp is required");
+        int totalAllowedAttempts = maxRetries + 1;
+        if (attemptCount >= totalAllowedAttempts) {
+            throw new IllegalArgumentException("Maximum attempt count has been reached");
         }
         attemptCount++;
+        if (startedAt == null) {
+            startedAt = timestamp;
+        }
     }
 }

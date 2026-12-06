@@ -52,10 +52,14 @@ Failure handling is planned to include bounded retries, explicit fallback paths,
 
 Phase 2 introduces JPA persistence for workflow runs, tasks, task dependencies, versioned workflow context, and architecture decisions. UUID identifiers and optimistic locking are used for workflow and task state. Timestamps are stored as `Instant` values in UTC semantics. Unidirectional entity relationships and database indexes/constraints keep the persistence model bounded and avoid exposing JPA entities through REST.
 
-The workflow and task lifecycle services define explicit allowed transitions and reject terminal or illegal transitions. The workflow service is transactional and supports creation and inspection without scheduling or executing work.
+The workflow and task lifecycle services define explicit allowed transitions and reject terminal or illegal transitions. Task status and timestamps are mutated only through lifecycle operations: retryable tasks clear stale completion timestamps on resume, and the first execution start timestamp is preserved. WorkflowTask retry configuration counts additional attempts after the initial attempt.
 
-Task dependencies are persisted with duplicate and self-dependency constraints. Domain validation rejects cross-workflow dependencies. This is persisted dependency state only; it is not a dependency graph executor or DAG scheduler.
+The workflow service is transactional and supports creation and inspection without scheduling or executing work. REST responses use DTOs rather than JPA entities, and workflow pagination is ordered deterministically.
+
+Task dependencies are persisted with duplicate and self-dependency constraints. Transactional domain validation rejects nonexistent tasks, duplicate dependencies, self-references, cross-workflow dependencies, and incompatible plan versions. Context and decision source tasks must belong to the workflow and compatible plan. Superseded decisions must exist in the same workflow. Historical decision records are not updated through the current implementation.
+
+This is persisted dependency, context, and decision state only; it is not a dependency graph executor, cross-stage runtime, or DAG scheduler.
 
 ## Persistence and observability
 
-Initial persistence uses file-based H2 for the orchestrator. Tests use isolated in-memory H2. Actuator currently exposes only health and info. Production storage, detailed audit persistence, distributed tracing, and operational metrics remain future implementation work and have not been validated here.
+Initial persistence uses file-based H2 for the orchestrator. Tests use isolated in-memory H2. Actuator currently exposes only health and info. The prototype is local and unauthenticated and is not production hardened. H2 files are not encrypted as an application feature, credentials and sensitive values must not be stored in workflow fields, and no distributed audit, backup, or secret-management implementation exists. Production storage, detailed audit persistence, distributed tracing, and operational metrics remain future work and have not been verified by runtime evidence here.

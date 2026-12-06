@@ -11,16 +11,17 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.Check;
 import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Check(constraints = "planVersion > 0")
 @Table(name = "task_dependencies", indexes = {
-        @Index(name = "idx_dependency_workflow", columnList = "workflowRunId"),
-        @Index(name = "idx_dependency_task", columnList = "taskId"),
-        @Index(name = "idx_dependency_depends_on", columnList = "dependsOnTaskId")
+        @Index(name = "idx_dependency_workflow_plan", columnList = "workflowRunId,planVersion"),
+        @Index(name = "idx_dependency_task_plan", columnList = "taskId,planVersion")
 }, uniqueConstraints = {
         @UniqueConstraint(name = "uk_task_dependency", columnNames = {"workflowRunId", "taskId", "dependsOnTaskId", "planVersion"})
 })
@@ -74,6 +75,7 @@ public class TaskDependency {
         this.workflowRunId = workflowRunId;
         this.taskId = taskId;
         this.dependsOnTaskId = dependsOnTaskId;
+        if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
         this.planVersion = planVersion;
     }
 

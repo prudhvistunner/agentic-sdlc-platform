@@ -11,14 +11,16 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.annotations.Check;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@Check(constraints = "requirementVersion > 0 AND planVersion > 0")
 @Table(name = "workflow_runs", indexes = {
-        @Index(name = "idx_workflow_status", columnList = "status"),
-        @Index(name = "idx_workflow_created_at", columnList = "createdAt")
+        @Index(name = "idx_workflow_status_created", columnList = "status,createdAt"),
+        @Index(name = "idx_workflow_created_id", columnList = "createdAt,id")
 })
 public class WorkflowRun {
 
@@ -74,6 +76,10 @@ public class WorkflowRun {
 
     public WorkflowRun(String name, String originalRequirement, String normalizedRequirement,
                        ScenarioType scenarioType) {
+        if (name == null || name.isBlank()) throw new IllegalArgumentException("Workflow name is required");
+        if (originalRequirement == null || originalRequirement.isBlank()) throw new IllegalArgumentException("Original requirement is required");
+        if (normalizedRequirement == null || normalizedRequirement.isBlank()) throw new IllegalArgumentException("Normalized requirement is required");
+        if (scenarioType == null) throw new IllegalArgumentException("Scenario type is required");
         this.name = name;
         this.originalRequirement = originalRequirement;
         this.normalizedRequirement = normalizedRequirement;
@@ -112,10 +118,30 @@ public class WorkflowRun {
 
     public void setName(String name) { this.name = name; }
     public void setNormalizedRequirement(String normalizedRequirement) { this.normalizedRequirement = normalizedRequirement; }
-    public void setStatus(WorkflowStatus status) { this.status = status; }
-    public void setRequirementVersion(int requirementVersion) { this.requirementVersion = requirementVersion; }
-    public void setPlanVersion(int planVersion) { this.planVersion = planVersion; }
-    public void setStartedAt(Instant startedAt) { this.startedAt = startedAt; }
-    public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public void setRequirementVersion(int requirementVersion) {
+        if (requirementVersion <= 0) throw new IllegalArgumentException("Requirement version must be positive");
+        this.requirementVersion = requirementVersion;
+    }
+
+    public void setPlanVersion(int planVersion) {
+        if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
+        this.planVersion = planVersion;
+    }
+
+    public void applyLifecycleStatus(WorkflowStatus status, Instant timestamp) {
+        if (status == null || timestamp == null) throw new IllegalArgumentException("Status and timestamp are required");
+        this.status = status;
+        if (this.startedAt == null && status != WorkflowStatus.CREATED
+                && status != WorkflowStatus.REJECTED && status != WorkflowStatus.SAFE_STOPPED) {
+            this.startedAt = timestamp;
+        }
+        if (status == WorkflowStatus.COMPLETED || status == WorkflowStatus.FAILED
+                || status == WorkflowStatus.SAFE_STOPPED || status == WorkflowStatus.REJECTED) {
+            this.completedAt = timestamp;
+        } else {
+            this.completedAt = null;
+        }
+    }
+
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
 }

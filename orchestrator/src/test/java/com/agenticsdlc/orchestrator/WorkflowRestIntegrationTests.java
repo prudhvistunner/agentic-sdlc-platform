@@ -69,6 +69,30 @@ class WorkflowRestIntegrationTests {
     }
 
     @Test
+    void rejectMalformedJsonInvalidUuidEnumAndInvalidPagination() throws Exception {
+        mockMvc.perform(post("/api/v1/workflows")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"originalRequirement\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid request"));
+
+        mockMvc.perform(post("/api/v1/workflows")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"originalRequirement\":\"Valid\",\"scenarioType\":\"INVALID\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid request"));
+
+        mockMvc.perform(get("/api/v1/workflows/not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Invalid request"));
+
+        mockMvc.perform(get("/api/v1/workflows").param("page", "-1").param("size", "20"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/workflows").param("page", "0").param("size", "101"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void listAndMissingWorkflowReturnExpectedResponses() throws Exception {
         mockMvc.perform(get("/api/v1/workflows").param("page", "0").param("size", "20"))
                 .andExpect(status().isOk())

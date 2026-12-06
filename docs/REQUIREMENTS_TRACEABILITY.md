@@ -14,13 +14,13 @@ Status meanings:
 | AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | IMPLEMENTED_NOT_VERIFIED | Dependency entities, repository queries and cross-workflow/self-dependency validation exist. The persisted dependency data is not a DAG scheduler or working graph executor. |
+| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | Dependency entities, repository queries and cross-workflow/self-dependency validation exist. Persisted dependency data and validation exist, but no DAG runtime, scheduler, or graph executor exists. |
 | EG-001 | Entry and exit gates | NOT_IMPLEMENTED | No gate model or enforcement logic is implemented. |
 | EP-001 | Sequential and parallel execution | NOT_IMPLEMENTED | No execution scheduler is implemented. |
 | SY-001 | Synchronization | NOT_IMPLEMENTED | No join or synchronization mechanism is implemented. |
 | PW-001 | Persistent workflow state | IMPLEMENTED_NOT_VERIFIED | Workflow/task entities, repositories, versions, H2 configuration and persistence integration test sources exist; build/test success has not been run. |
-| XC-001 | Cross-stage context | IMPLEMENTED_NOT_VERIFIED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
-| DL-001 | Decision lineage | IMPLEMENTED_NOT_VERIFIED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
+| XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
+| DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
 | BR-001 | Bounded retries | NOT_IMPLEMENTED | No retry policy or executor is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |

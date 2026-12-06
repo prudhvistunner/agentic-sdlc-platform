@@ -62,4 +62,34 @@ The orchestrator listens on `127.0.0.1:8080`. Health is available at:
 http://127.0.0.1:8080/actuator/health
 ```
 
+## Workflow API examples
+
+Create a workflow:
+
+```powershell
+$body = @{
+  name = "Build governed API"
+  originalRequirement = "Build a Java REST API with H2 persistence"
+  scenarioType = "GREENFIELD"
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/v1/workflows" `
+  -ContentType "application/json" -Body $body
+```
+
+The request field is `originalRequirement`; `normalizedRequirement` is derived by the service and is returned in responses. List workflows:
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows?page=0&size=20"
+```
+
+Inspect one workflow or its tasks:
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}"
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/tasks"
+```
+
+The existing prototype uses no authentication, exposes only the documented health/info Actuator endpoints, and persists workflow data in a local file-based H2 database. It is suitable for local development only; secrets, production identity, distributed persistence, audit durability, and secure deployment controls are not implemented.
+
 Build commands must be run only with the applicable human approval required for this environment.

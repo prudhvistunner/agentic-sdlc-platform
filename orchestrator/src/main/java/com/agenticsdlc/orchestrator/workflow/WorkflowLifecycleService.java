@@ -34,6 +34,10 @@ public class WorkflowLifecycleService {
     );
 
     public void transition(WorkflowRun workflow, WorkflowStatus target) {
+        transition(workflow, target, Instant.now());
+    }
+
+    public void transition(WorkflowRun workflow, WorkflowStatus target, Instant timestamp) {
         WorkflowStatus current = workflow.getStatus();
         if (current == target) {
             throw new InvalidStateTransitionException("Workflow is already in state " + target);
@@ -43,15 +47,8 @@ public class WorkflowLifecycleService {
             throw new InvalidStateTransitionException("Workflow transition " + current + " -> " + target + " is not allowed");
         }
 
-        if (workflow.getStartedAt() == null && target != WorkflowStatus.REJECTED
-                && target != WorkflowStatus.SAFE_STOPPED) {
-            workflow.setStartedAt(Instant.now());
-        }
-        if (target == WorkflowStatus.COMPLETED || target == WorkflowStatus.FAILED
-                || target == WorkflowStatus.SAFE_STOPPED || target == WorkflowStatus.REJECTED) {
-            workflow.setCompletedAt(Instant.now());
-        }
-        workflow.setStatus(target);
+        if (timestamp == null) throw new IllegalArgumentException("Transition timestamp is required");
+        workflow.applyLifecycleStatus(target, timestamp);
     }
 
     public void fail(WorkflowRun workflow, String failureReason) {
