@@ -1,0 +1,132 @@
+package com.agenticsdlc.orchestrator;
+
+import com.agenticsdlc.orchestrator.exception.InvalidRequestException;
+import com.agenticsdlc.orchestrator.model.ArchitectureDecision;
+import com.agenticsdlc.orchestrator.model.RiskLevel;
+import com.agenticsdlc.orchestrator.model.ScenarioType;
+import com.agenticsdlc.orchestrator.model.TaskDependency;
+import com.agenticsdlc.orchestrator.model.TaskType;
+import com.agenticsdlc.orchestrator.model.WorkflowContext;
+import com.agenticsdlc.orchestrator.model.WorkflowRun;
+import com.agenticsdlc.orchestrator.model.WorkflowTask;
+import com.agenticsdlc.orchestrator.repository.ArchitectureDecisionRepository;
+import com.agenticsdlc.orchestrator.repository.TaskDependencyRepository;
+import com.agenticsdlc.orchestrator.repository.WorkflowContextRepository;
+import com.agenticsdlc.orchestrator.repository.WorkflowRunRepository;
+import com.agenticsdlc.orchestrator.repository.WorkflowTaskRepository;
+import com.agenticsdlc.orchestrator.workflow.TaskDependencyValidator;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class WorkflowPersistenceIntegrationTests {
+
+    @Autowired private WorkflowRunRepository workflowRepository;
+    @Autowired private WorkflowTaskRepository taskRepository;
+    @Autowired private TaskDependencyRepository dependencyRepository;
+    @Autowired private WorkflowContextRepository contextRepository;
+    @Autowired private ArchitectureDecisionRepository decisionRepository;
+    @Autowired private TaskDependencyValidator dependencyValidator;
+    @Autowired private EntityManager entityManager;
+
+    @Test
+    void createAndPersistWorkflowWithVersions() {
+        WorkflowRun workflow = new WorkflowRun("Build platform", "  Build a platform\n", "Build a platform",
+                ScenarioType.GREENFIELD);
+
+        WorkflowRun saved = workflowRepository.saveAndFlush(workflow);
+
+        assertNotNull(saved.getId());
+        assertEquals(1, saved.getRequirementVersion());
+        assertEquals(1, saved.getPlanVersion());
+        assertEquals("  Build a platform\n", saved.getOriginalRequirement());
+        assertTrue(workflowRepository.findById(saved.getId()).isPresent());
+    }
+
+    @Test
+    void persistDependencyAndRejectDuplicate() {
+        WorkflowRun workflow = workflowRepository.saveAndFlush(new WorkflowRun("Tasks", "Plan tasks", "Plan tasks", ScenarioType.BROWNFIELD));
+        WorkflowTask first = taskRepository.saveAndFlush(new WorkflowTask(workflow.getId(), "Analyze", null,
+                TaskType.REQUIREMENT_ANALYSIS, RiskLevel.LOW, false, 0, 1));
+        WorkflowTask second = taskRepository.saveAndFlush(new WorkflowTask(workflow.getId(), "Implement", null,
+                TaskType.IMPLEMENTATION, RiskLevel.HIGH, true, 2, 1));
+
+        TaskDependency dependency = new TaskDependency(workflow.getId(), second.getId(), first.getId(), 1);
+        dependencyRepository.saveAndFlush(dependency);
+
+        assertEquals(1, dependencyRepository.findByWorkflowRunIdAndTaskId(workflow.getId(), second.getId()).size());
+        assertThrows(DataIntegrityViolationException.class,
+                () -> dependencyRepository.saveAndFlush(new TaskDependency(workflow.getId(), second.getId(), first.getId(), 1)));
+    }
+
+    @Test
+    void rejectSelfDependencyAndCrossWorkflowDependency() {
+        WorkflowRun firstWorkflow = workflowRepository.saveAndFlush(new WorkflowRun("One", "One", "One", ScenarioType.GREENFIELD));
+        WorkflowRun secondWorkflow = workflowRepository.saveAndFlush(new WorkflowRun("Two", "Two", "Two", ScenarioType.BROWNFIELD));
+        WorkflowTask firstTask = taskRepository.saveAndFlush(new WorkflowTask(firstWorkflow.getId(), "First", null,
+                TaskType.CODEBASE_ANALYSIS, RiskLevel.MEDIUM, false, 0, 1));
+        WorkflowTask secondTask = taskRepository.saveAndFlush(new WorkflowTask(secondWorkflow.getId(), "Second", null,
+                TaskType.TESTING, RiskLevel.MEDIUM, false, 0, 1));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new TaskDependency(firstWorkflow.getId(), firstTask.getId(), firstTask.getId(), 1));
+        assertThrows(InvalidRequestException.class,
+                () -> dependencyValidator.validate(firstWorkflow.getId(), firstTask.getId(), secondTask.getId()));
+    }
+
+    @Test
+    void persistVersionedContextAndArchitectureDecision() {
+        WorkflowRun workflow = workflowRepository.saveAndFlush(new WorkflowRun("Context", "Context", "Context", ScenarioType.AMBIGUOUS));
+        WorkflowTask task = taskRepository.saveAndFlush(new WorkflowTask(workflow.getId(), "Design", null,
+                TaskType.ARCHITECTURE_DESIGN, RiskLevel.HIGH, true, 0, 1));
+
+        contextRepository.saveAndFlush(new WorkflowContext(workflow.getId(), task.getId(),
+                "repository-layout", "Maven multi-module", 2, 1));
+        decisionRepository.saveAndFlush(new ArchitectureDecision(workflow.getId(), task.getId(),
+                "Use Spring Boot", "Create a modular Spring Boot orchestrator", "Existing platform stack",
+                "Standalone service", "PROPOSED", null, 1));
+
+        assertEquals(1, contextRepository.findByWorkflowRunIdAndContextKeyAndContextVersion(
+                workflow.getId(), "repository-layout", 2).size());
+        assertEquals(1, decisionRepository.findByWorkflowRunIdAndPlanVersion(workflow.getId(), 1).size());
+    }
+
+    @Test
+    void optimisticLockRejectsStaleUpdate() {
+        WorkflowRun saved = workflowRepository.saveAndFlush(new WorkflowRun("Lock", "Lock", "Lock", ScenarioType.GREENFIELD));
+        UUID id = saved.getId();
+        entityManager.clear();
+
+        WorkflowRun stale = entityManager.find(WorkflowRun.class, id);
+        entityManager.detach(stale);
+        entityManager.clear();
+
+        WorkflowRun latest = entityManager.find(WorkflowRun.class, id);
+        latest.setName("Latest update");
+        entityManager.merge(latest);
+        entityManager.flush();
+        entityManager.clear();
+
+        stale.setName("Stale update");
+        assertThrows(ObjectOptimisticLockingFailureException.class, () -> {
+            entityManager.merge(stale);
+            entityManager.flush();
+        });
+    }
+}

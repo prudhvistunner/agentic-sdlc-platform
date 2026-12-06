@@ -26,15 +26,18 @@ Implemented:
 - Root Maven parent and aggregator POM
 - Initial `orchestrator` Maven module
 - Spring Boot application entry point
-- Package boundaries for future platform components
+- Package boundaries for platform components
 - File-based H2 and Actuator configuration
 - Isolated in-memory H2 test configuration
-- Application context and actuator health test sources
-- Initial architecture and requirements traceability documents
+- Workflow domain entities, lifecycle validators, repositories, and persistence constraints
+- Requirement-preserving workflow creation and workflow/task inspection APIs
+- Centralized REST error responses
+- Unit and integration test sources for lifecycle, persistence, optimistic locking, and REST behavior
+- Architecture and requirements traceability documents
 
-Not implemented:
+Not implemented or not yet verified:
 
-- Agents and workflow engine
+- Agents and workflow execution engine
 - Requirement decomposition and brownfield analysis
 - Dependency scheduling or synchronization
 - Human approval and change-control workflows

@@ -2,19 +2,25 @@
 
 All listed capabilities are proposed capabilities for the platform. Status is based on repository implementation evidence only.
 
+Status meanings:
+
+- `NOT_IMPLEMENTED`: No corresponding implementation exists.
+- `PARTIAL_IMPLEMENTED`: Limited implementation exists but the complete capability is not available.
+- `IMPLEMENTED_NOT_VERIFIED`: Source implementation exists, but repository build/test success has not been evidenced by an approved Maven run.
+
 | Capability ID | Capability | Status | Evidence / validation |
 |---|---|---|---|
-| RU-001 | Requirement understanding | NOT_IMPLEMENTED | No requirement-understanding component is implemented. |
+| RU-001 | Requirement understanding | PARTIAL_IMPLEMENTED | The workflow creation API preserves and normalizes submitted requirements, but no requirement-analysis agent or ambiguity engine is implemented. |
 | AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | NOT_IMPLEMENTED | No dependency graph model or scheduler is implemented. |
+| DG-001 | Dependency graph | IMPLEMENTED_NOT_VERIFIED | Dependency entities, repository queries and cross-workflow/self-dependency validation exist. The persisted dependency data is not a DAG scheduler or working graph executor. |
 | EG-001 | Entry and exit gates | NOT_IMPLEMENTED | No gate model or enforcement logic is implemented. |
 | EP-001 | Sequential and parallel execution | NOT_IMPLEMENTED | No execution scheduler is implemented. |
 | SY-001 | Synchronization | NOT_IMPLEMENTED | No join or synchronization mechanism is implemented. |
-| PW-001 | Persistent workflow state | NOT_IMPLEMENTED | H2 configuration exists, but no workflow entities or persistence implementation are present. |
-| XC-001 | Cross-stage context | NOT_IMPLEMENTED | No cross-stage context model or transfer mechanism is implemented. |
-| DL-001 | Decision lineage | NOT_IMPLEMENTED | No decision records or lineage graph are implemented. |
+| PW-001 | Persistent workflow state | IMPLEMENTED_NOT_VERIFIED | Workflow/task entities, repositories, versions, H2 configuration and persistence integration test sources exist; build/test success has not been run. |
+| XC-001 | Cross-stage context | IMPLEMENTED_NOT_VERIFIED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
+| DL-001 | Decision lineage | IMPLEMENTED_NOT_VERIFIED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
 | BR-001 | Bounded retries | NOT_IMPLEMENTED | No retry policy or executor is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
@@ -26,7 +32,7 @@ All listed capabilities are proposed capabilities for the platform. Status is ba
 | MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
 | DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
 | GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
-| TEST-001 | Unit and integration testing | NOT_IMPLEMENTED | Foundation context and health test sources exist; no implementation tests or execution evidence beyond source review are claimed. |
+| TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Lifecycle, persistence, optimistic locking and REST test sources exist. Their successful execution has not been evidenced because no Maven run was approved. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
 | SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
 | RISK-001 | Risks, assumptions, limitations and trade-offs | NOT_IMPLEMENTED | No structured risk, assumption, limitation, or trade-off domain is implemented. |

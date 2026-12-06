@@ -48,6 +48,14 @@ The proposed architecture separates sequential stages from independently schedul
 
 Failure handling is planned to include bounded retries, explicit fallback paths, rollback coordination, and safe-stop behavior. Dynamic replanning may revise remaining work without silently changing completed decisions or bypassing governance gates.
 
+## Phase 2 persistent domain state
+
+Phase 2 introduces JPA persistence for workflow runs, tasks, task dependencies, versioned workflow context, and architecture decisions. UUID identifiers and optimistic locking are used for workflow and task state. Timestamps are stored as `Instant` values in UTC semantics. Unidirectional entity relationships and database indexes/constraints keep the persistence model bounded and avoid exposing JPA entities through REST.
+
+The workflow and task lifecycle services define explicit allowed transitions and reject terminal or illegal transitions. The workflow service is transactional and supports creation and inspection without scheduling or executing work.
+
+Task dependencies are persisted with duplicate and self-dependency constraints. Domain validation rejects cross-workflow dependencies. This is persisted dependency state only; it is not a dependency graph executor or DAG scheduler.
+
 ## Persistence and observability
 
 Initial persistence uses file-based H2 for the orchestrator. Tests use isolated in-memory H2. Actuator currently exposes only health and info. Production storage, detailed audit persistence, distributed tracing, and operational metrics remain future implementation work and have not been validated here.
