@@ -130,6 +130,14 @@ public class WorkflowTask {
                     TaskStatus.INVALIDATED, TaskStatus.SKIPPED))
     );
 
+    public WorkflowTask(UUID id, UUID workflowRunId, String taskName, String description, TaskType taskType,
+                        RiskLevel riskLevel, boolean approvalRequired, int maxRetries, int planVersion) {
+        this(workflowRunId, taskName, description, taskType, riskLevel,
+                approvalRequired, maxRetries, planVersion);
+        if (id == null) throw new IllegalArgumentException("Task identifier is required");
+        this.id = id;
+    }
+
     public WorkflowTask(UUID workflowRunId, String taskName, String description, TaskType taskType,
                         RiskLevel riskLevel, boolean approvalRequired, int maxRetries, int planVersion) {
         if (workflowRunId == null) throw new IllegalArgumentException("Workflow identifier is required");
@@ -202,9 +210,6 @@ public class WorkflowTask {
 
         if (target == TaskStatus.RUNNING) {
             recordAttempt(timestamp);
-            if (startedAt == null) {
-                startedAt = timestamp;
-            }
         }
 
         status = target;

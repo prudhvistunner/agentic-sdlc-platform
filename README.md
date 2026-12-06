@@ -39,7 +39,7 @@ Not implemented or not yet verified:
 
 - Agents and workflow execution engine
 - Requirement decomposition and brownfield analysis
-- Dependency scheduling or synchronization
+- Distributed dependency scheduling or synchronization beyond the local prototype
 - Human approval and change-control workflows
 - Retry, fallback, rollback, safe-stop, audit, and metrics implementations
 - URL shortener target application
@@ -61,6 +61,18 @@ The orchestrator listens on `127.0.0.1:8080`. Health is available at:
 ```text
 http://127.0.0.1:8080/actuator/health
 ```
+
+## Execution demonstration
+
+Register and start the local synthetic A -> B -> C/D -> E demonstration:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/execution/demo"
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/execution/graph"
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/execution/progress"
+```
+
+This only runs deterministic synthetic tasks. It does not execute source mutations, shell commands, external network operations, or AI agents.
 
 ## Workflow API examples
 

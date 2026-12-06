@@ -58,7 +58,15 @@ The workflow service is transactional and supports creation and inspection witho
 
 Task dependencies are persisted with duplicate and self-dependency constraints. Transactional domain validation rejects nonexistent tasks, duplicate dependencies, self-references, cross-workflow dependencies, and incompatible plan versions. Context and decision source tasks must belong to the workflow and compatible plan. Superseded decisions must exist in the same workflow. Historical decision records are not updated through the current implementation.
 
-This is persisted dependency, context, and decision state only; it is not a dependency graph executor, cross-stage runtime, or DAG scheduler.
+Dependency graph and execution planning are now implemented as bounded in-memory structures over persisted tasks and dependencies. The graph uses adjacency lists and in-degree counters with Kahn traversal for validation and topological ordering. Persisted dependency state, however, is not yet a general DAG scheduler with distributed recovery.
+
+## Stateful parallel execution
+
+The local scheduler uses a bounded four-thread executor and a bounded work queue. It claims tasks in short pessimistic-lock transactions, executes immutable request objects outside transaction boundaries, persists results in short transactions, validates exit gates, and releases downstream tasks only after persisted success. Independent branches execute concurrently; dependent tasks remain blocked until every mandatory prerequisite succeeds.
+
+Entry gates fail closed for approval-required and high-risk tasks. The local synthetic executor is limited to low-risk synthetic tasks and performs no source mutation, shell execution, or external network access. Exit gates reject stale plan results, failed outcomes, and missing output context.
+
+Interrupted `RUNNING` tasks are reconciled to invalidated/safe-stopped states on restart. They are not automatically replayed because interruption can occur after non-idempotent side effects. Durable distributed coordination and replay guarantees remain future work.
 
 ## Persistence and observability
 

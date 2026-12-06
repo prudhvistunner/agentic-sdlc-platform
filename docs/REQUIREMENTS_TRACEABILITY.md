@@ -14,18 +14,18 @@ Status meanings:
 | AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | Dependency entities, repository queries and cross-workflow/self-dependency validation exist. Persisted dependency data and validation exist, but no DAG runtime, scheduler, or graph executor exists. |
-| EG-001 | Entry and exit gates | NOT_IMPLEMENTED | No gate model or enforcement logic is implemented. |
-| EP-001 | Sequential and parallel execution | NOT_IMPLEMENTED | No execution scheduler is implemented. |
-| SY-001 | Synchronization | NOT_IMPLEMENTED | No join or synchronization mechanism is implemented. |
-| PW-001 | Persistent workflow state | IMPLEMENTED_NOT_VERIFIED | Workflow/task entities, repositories, versions, H2 configuration and persistence integration test sources exist; build/test success has not been run. |
+| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | An O(V+E) Kahn graph with adjacency lists, in-degree counters, cycle detection and downstream traversal exists. Persisted dependency state and validation exist; distributed DAG scheduling is not implemented.
+| EG-001 | Entry and exit gates | PARTIAL_IMPLEMENTED | Entry and exit gate contracts validate eligibility, prerequisites, attempts, authorization, outcomes, output and plan version. Approval and high-risk authorization enforcement is fail closed.
+| EP-001 | Sequential and parallel execution | PARTIAL_IMPLEMENTED | A bounded local thread-pool scheduler executes independent ready tasks concurrently and dependency successors only after prerequisite success; distributed execution is not implemented.
+| SY-001 | Synchronization | PARTIAL_IMPLEMENTED | A join waits for predecessor success before releasing downstream tasks, but distributed synchronization and exactly-once execution are not implemented.
+| PW-001 | Persistent workflow state | PARTIAL_IMPLEMENTED | Workflow/task persistence, lifecycle state, optimistic locking and short execution transactions exist. Restart reconciliation is local and not distributed or automatically replaying.
 | XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
 | DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
 | BR-001 | Bounded retries | PARTIAL_IMPLEMENTED | WorkflowTask validates and bounds additional retry attempts, but no retry scheduler or execution policy is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
 | RB-001 | Rollback | PARTIAL_IMPLEMENTED | ROLLED_BACK task and workflow states and timestamps exist, but no rollback executor or compensation mechanism is implemented. |
-| SS-001 | Safe-stop | NOT_IMPLEMENTED | No safe-stop mechanism is implemented. |
+| SS-001 | Safe-stop | PARTIAL_IMPLEMENTED | Local cancellation and restart reconciliation mark interrupted workflows/tasks as stopped or invalidated; compensation and distributed safe-stop are not implemented.
 | SCC-001 | Security, compliance and change control | NOT_IMPLEMENTED | No security, compliance, or change-control policy implementation is present. |
 | AL-001 | Audit logging and traceability | NOT_IMPLEMENTED | No audit event model or logging implementation is present. |
 | MET-001 | Success rate, retry and rollback frequency | NOT_IMPLEMENTED | No metrics collection or reporting implementation is present. |
