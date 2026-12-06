@@ -58,7 +58,7 @@ The workflow service is transactional and supports creation and inspection witho
 
 Task dependencies are persisted with duplicate and self-dependency constraints. Transactional domain validation rejects nonexistent tasks, duplicate dependencies, self-references, cross-workflow dependencies, and incompatible plan versions. Context and decision source tasks must belong to the workflow and compatible plan. Superseded decisions must exist in the same workflow. Historical decision records are not updated through the current implementation.
 
-Dependency graph and execution planning are now implemented as bounded in-memory structures over persisted tasks and dependencies. The graph uses adjacency lists and in-degree counters with Kahn traversal for validation and topological ordering. Persisted dependency state, however, is not yet a general DAG scheduler with distributed recovery.
+Dependency graph and execution planning use bounded in-memory structures over persisted tasks and dependencies. Construction uses `HashMap` task lookup, `HashSet` edge deduplication, adjacency lists and in-degree counters. Kahn traversal validates cycles and produces topological order in expected O(V + E) time and O(V + E) space. Immediate and transitive downstream traversal use immutable adjacency snapshots and iterative queue traversal; transitive traversal is O(V + E) and deduplicates affected tasks with `HashSet`. Persisted dependency state is not yet a general DAG scheduler with distributed recovery.
 
 ## Stateful parallel execution
 

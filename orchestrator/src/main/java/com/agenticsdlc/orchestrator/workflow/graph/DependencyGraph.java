@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,8 +17,12 @@ public final class DependencyGraph {
 
     private DependencyGraph(Map<UUID, GraphTask> tasks, Map<UUID, List<UUID>> downstream,
                             Map<UUID, Integer> inDegree) {
-        this.tasks = copyTaskMap(tasks);
-        this.downstream = copyAdjacency(downstream);
+        this.tasks = Map.copyOf(tasks);
+
+        Map<UUID, List<UUID>> immutableDownstream = new HashMap<>(downstream.size());
+        downstream.forEach((taskId, children) ->
+                immutableDownstream.put(taskId, List.copyOf(children)));
+        this.downstream = Collections.unmodifiableMap(immutableDownstream);
         this.inDegree = Map.copyOf(inDegree);
     }
 
@@ -26,6 +31,7 @@ public final class DependencyGraph {
         Map<UUID, GraphTask> tasks = new HashMap<>();
         Map<UUID, List<UUID>> downstream = new HashMap<>();
         Map<UUID, Integer> inDegree = new HashMap<>();
+        Set<DependencyPair> dependencyPairs = new HashSet<>();
 
         for (GraphTask task : taskNodes) {
             if (task == null || task.workflowId() == null || task.taskId() == null) {
@@ -52,9 +58,10 @@ public final class DependencyGraph {
             if (!tasks.containsKey(dependency.taskId()) || !tasks.containsKey(dependency.dependsOnTaskId())) {
                 throw new IllegalArgumentException("Dependency references a missing task");
             }
-            List<UUID> children = downstream.get(dependency.dependsOnTaskId());
-            if (children.contains(dependency.taskId())) throw new IllegalArgumentException("Duplicate dependency edge");
-            children.add(dependency.taskId());
+            DependencyPair pair = new DependencyPair(dependency.taskId(), dependency.dependsOnTaskId());
+            if (!dependencyPairs.add(pair)) throw new IllegalArgumentException("Duplicate dependency edge");
+
+            downstream.get(dependency.dependsOnTaskId()).add(dependency.taskId());
             inDegree.put(dependency.taskId(), inDegree.get(dependency.taskId()) + 1);
         }
 
@@ -77,9 +84,9 @@ public final class DependencyGraph {
         return new DependencyGraph(tasks, downstream, inDegree);
     }
 
-    public Map<UUID, GraphTask> taskSnapshot() { return copyTaskMap(tasks); }
-    public Map<UUID, List<UUID>> downstreamSnapshot() { return copyAdjacency(downstream); }
-    public Map<UUID, Integer> inDegreeSnapshot() { return Map.copyOf(inDegree); }
+    public Map<UUID, GraphTask> taskSnapshot() { return tasks; }
+    public Map<UUID, List<UUID>> downstreamSnapshot() { return downstream; }
+    public Map<UUID, Integer> inDegreeSnapshot() { return inDegree; }
 
     public List<UUID> topologicalOrder() {
         ArrayDeque<UUID> ready = new ArrayDeque<>();
@@ -100,17 +107,31 @@ public final class DependencyGraph {
 
     public List<UUID> downstreamOf(UUID taskId) {
         if (!tasks.containsKey(taskId)) throw new IllegalArgumentException("Unknown task identifier");
-        return List.copyOf(downstream.get(taskId));
+        return downstream.get(taskId);
     }
 
-    public Set<UUID> taskIds() { return Collections.unmodifiableSet(tasks.keySet()); }
+    public List<UUID> allDownstreamOf(UUID taskId) {
+        if (!tasks.containsKey(taskId)) throw new IllegalArgumentException("Unknown task identifier");
+
+        ArrayDeque<UUID> queue = new ArrayDeque<>(downstream.get(taskId));
+        HashSet<UUID> visited = new HashSet<>();
+        visited.add(taskId);
+        List<UUID> affected = new ArrayList<>();
+
+        while (!queue.isEmpty()) {
+            UUID affectedTaskId = queue.removeFirst();
+            if (!visited.add(affectedTaskId)) continue;
+            affected.add(affectedTaskId);
+            for (UUID child : downstream.get(affectedTaskId)) {
+                if (!visited.contains(child)) queue.addLast(child);
+            }
+        }
+        return Collections.unmodifiableList(affected);
+    }
+
+    public Set<UUID> taskIds() { return tasks.keySet(); }
     public int taskCount() { return tasks.size(); }
 
-    private static Map<UUID, GraphTask> copyTaskMap(Map<UUID, GraphTask> source) { return Map.copyOf(new HashMap<>(source)); }
-    private static Map<UUID, List<UUID>> copyAdjacency(Map<UUID, List<UUID>> source) {
-        Map<UUID, List<UUID>> copy = new HashMap<>();
-        source.forEach((key, value) -> copy.put(key, List.copyOf(value)));
-        return Collections.unmodifiableMap(copy);
-    }
+    private record DependencyPair(UUID taskId, UUID dependsOnTaskId) {}
 
 }

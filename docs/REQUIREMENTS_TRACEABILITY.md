@@ -14,7 +14,7 @@ Status meanings:
 | AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | An O(V+E) Kahn graph with adjacency lists, in-degree counters, cycle detection and downstream traversal exists. Persisted dependency state and validation exist; distributed DAG scheduling is not implemented.
+| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | An expected O(V+E) Kahn graph uses HashMap lookup, HashSet edge deduplication, adjacency lists and in-degree counters. It supports cycle detection, topological order and immediate/transitive downstream traversal; distributed DAG scheduling is not implemented.
 | EG-001 | Entry and exit gates | PARTIAL_IMPLEMENTED | Entry and exit gate contracts validate eligibility, prerequisites, attempts, authorization, outcomes, output and plan version. Approval and high-risk authorization enforcement is fail closed.
 | EP-001 | Sequential and parallel execution | PARTIAL_IMPLEMENTED | A bounded local thread-pool scheduler executes independent ready tasks concurrently and dependency successors only after prerequisite success; distributed execution is not implemented.
 | SY-001 | Synchronization | PARTIAL_IMPLEMENTED | A join waits for predecessor success before releasing downstream tasks, but distributed synchronization and exactly-once execution are not implemented.
