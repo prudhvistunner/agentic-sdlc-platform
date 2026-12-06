@@ -17,7 +17,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -42,6 +46,30 @@ public class TaskExecutionPersistenceService {
     }
 
     @Transactional
+    public WorkflowRun startWorkflow(UUID workflowId) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId)
+                .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
+        if (workflow.getStatus() == WorkflowStatus.RUNNING || workflow.getStatus() == WorkflowStatus.VALIDATING) {
+            throw new InvalidRequestException("Workflow execution is already active");
+        }
+        List<WorkflowTask> tasks = taskRepository.findByWorkflowRunIdAndPlanVersion(
+                workflowId, workflow.getPlanVersion());
+        if (tasks.isEmpty()) throw new InvalidRequestException("Workflow has no tasks in the active plan");
+
+        if (workflow.getStatus() == WorkflowStatus.CREATED) {
+            workflowLifecycle.transition(workflow, WorkflowStatus.ANALYZING);
+            workflowLifecycle.transition(workflow, WorkflowStatus.PLANNING);
+            workflowLifecycle.transition(workflow, WorkflowStatus.RUNNING);
+        } else if (workflow.getStatus() == WorkflowStatus.PLANNING
+                || workflow.getStatus() == WorkflowStatus.REPLANNING) {
+            workflowLifecycle.transition(workflow, WorkflowStatus.RUNNING);
+        } else {
+            throw new InvalidRequestException("Workflow is not eligible for execution");
+        }
+        return workflow;
+    }
+
+    @Transactional
     public boolean claim(UUID workflowId, UUID taskId, int planVersion) {
         WorkflowRun workflow = workflowRepository.findWithLockById(workflowId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
@@ -61,6 +89,11 @@ public class TaskExecutionPersistenceService {
 
     @Transactional
     public boolean recordResult(TaskExecutionResult result) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(result.workflowId())
+                .orElseThrow(() -> new ResourceNotFoundException("Workflow " + result.workflowId() + " was not found"));
+        if (workflow.getPlanVersion() != result.planVersion()
+                || workflow.getStatus() != WorkflowStatus.RUNNING) return false;
+
         WorkflowTask task = taskRepository.findWithLockById(result.taskId())
                 .orElseThrow(() -> new ResourceNotFoundException("Task " + result.taskId() + " was not found"));
         if (!task.getWorkflowRunId().equals(result.workflowId()) || task.getPlanVersion() != result.planVersion()) {
@@ -81,11 +114,12 @@ public class TaskExecutionPersistenceService {
                 result.completedAt());
 
         if (result.outcome() == com.agenticsdlc.orchestrator.workflow.contracts.ExecutionOutcome.SUCCEEDED) {
-            releaseReadyDependents(task.getWorkflowRunId(), task.getPlanVersion(), task.getId());
             finalizeWorkflowIfComplete(task.getWorkflowRunId(), task.getPlanVersion());
         } else {
-            blockDownstream(task.getWorkflowRunId(), task.getPlanVersion(), task.getId());
-            markWorkflowFailed(task.getWorkflowRunId(), result.sanitizedFailureReason());
+            if (workflow.getStatus() == WorkflowStatus.RUNNING) {
+                workflowLifecycle.transition(workflow, WorkflowStatus.FAILED);
+                workflow.setFailureReason(result.sanitizedFailureReason());
+            }
         }
         return true;
     }
@@ -112,67 +146,79 @@ public class TaskExecutionPersistenceService {
         return true;
     }
 
-    private void releaseReadyDependents(UUID workflowId, int planVersion, UUID completedTaskId) {
-        List<com.agenticsdlc.orchestrator.model.TaskDependency> dependencies =
-                dependencyRepository.findByWorkflowRunIdAndPlanVersion(workflowId, planVersion);
-        for (com.agenticsdlc.orchestrator.model.TaskDependency dependency : dependencies) {
-            if (!dependency.getDependsOnTaskId().equals(completedTaskId)) continue;
-            WorkflowTask dependent = taskRepository.findById(dependency.getTaskId()).orElse(null);
-            if (dependent == null || dependent.getStatus() != TaskStatus.PENDING
-                    && dependent.getStatus() != TaskStatus.READY) continue;
-            boolean prerequisitesSucceeded = dependencies.stream()
-                    .filter(candidate -> candidate.getTaskId().equals(dependent.getId()))
-                    .allMatch(candidate -> taskRepository.findById(candidate.getDependsOnTaskId())
-                            .map(parent -> parent.getStatus() == TaskStatus.SUCCEEDED).orElse(false));
-            if (prerequisitesSucceeded) {
-                taskLifecycle.transition(dependent, TaskStatus.READY);
+    @Transactional
+    public void releaseReadyTaskIds(UUID workflowId, int planVersion, Set<UUID> taskIds) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
+        if (workflow == null || workflow.getStatus() != WorkflowStatus.RUNNING
+                || workflow.getPlanVersion() != planVersion || taskIds.isEmpty()) return;
+        for (WorkflowTask task : taskRepository.findAllById(taskIds)) {
+            if (task.getWorkflowRunId().equals(workflowId)
+                    && task.getPlanVersion() == planVersion
+                    && (task.getStatus() == TaskStatus.PENDING
+                            || task.getStatus() == TaskStatus.READY
+                            || task.getStatus() == TaskStatus.RETRY_PENDING)) {
+                taskLifecycle.transition(task, TaskStatus.READY);
             }
         }
     }
 
     @Transactional
-    public void blockTaskAndDownstream(UUID workflowId, int planVersion, UUID failedTaskId, String reason) {
-        blockDownstream(workflowId, planVersion, failedTaskId);
-        WorkflowTask root = taskRepository.findById(failedTaskId).orElse(null);
-        if (root != null) root.setFailureReason(reason);
-        markWorkflowSafeStopped(workflowId);
+    public void blockTaskIdsAndFailWorkflow(UUID workflowId, int planVersion,
+                                            Set<UUID> taskIds, String reason) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
+        if (workflow == null || workflow.getPlanVersion() != planVersion) return;
+        for (WorkflowTask task : taskRepository.findAllById(taskIds)) {
+            if (task.getWorkflowRunId().equals(workflowId)
+                    && task.getPlanVersion() == planVersion
+                    && task.getStatus() != TaskStatus.SUCCEEDED
+                    && task.getStatus() != TaskStatus.FAILED
+                    && task.getStatus() != TaskStatus.BLOCKED
+                    && task.getStatus() != TaskStatus.ROLLED_BACK
+                    && task.getStatus() != TaskStatus.SKIPPED) {
+                task.setFailureReason(reason);
+                taskLifecycle.transition(task, TaskStatus.BLOCKED);
+            }
+        }
+        if (workflow.getStatus() == WorkflowStatus.RUNNING) {
+            workflowLifecycle.transition(workflow, WorkflowStatus.FAILED);
+            workflow.setFailureReason(reason);
+        }
     }
 
-    private void markWorkflowSafeStopped(UUID workflowId) {
+    @Transactional
+    public void blockTaskAndDownstream(UUID workflowId, int planVersion, UUID failedTaskId, String reason) {
         WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
-        if (workflow != null && workflow.getStatus() == WorkflowStatus.RUNNING) {
+        if (workflow == null || workflow.getPlanVersion() != planVersion) return;
+
+        List<com.agenticsdlc.orchestrator.model.TaskDependency> dependencies =
+                dependencyRepository.findByWorkflowRunIdAndPlanVersion(workflowId, planVersion);
+        Map<UUID, java.util.Set<UUID>> downstream = new java.util.HashMap<>();
+        for (com.agenticsdlc.orchestrator.model.TaskDependency dependency : dependencies) {
+            downstream.computeIfAbsent(dependency.getDependsOnTaskId(), key -> new HashSet<>())
+                    .add(dependency.getTaskId());
+        }
+        ArrayDeque<UUID> pending = new ArrayDeque<>();
+        HashSet<UUID> blockedIds = new HashSet<>();
+        pending.add(failedTaskId);
+        while (!pending.isEmpty()) {
+            UUID taskId = pending.removeFirst();
+            if (!blockedIds.add(taskId)) continue;
+            pending.addAll(downstream.getOrDefault(taskId, Set.of()));
+        }
+
+        for (WorkflowTask task : taskRepository.findAllById(blockedIds)) {
+            if (task.getStatus() != TaskStatus.SUCCEEDED && task.getStatus() != TaskStatus.BLOCKED) {
+                task.setFailureReason(reason);
+                if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.READY
+                        || task.getStatus() == TaskStatus.RETRY_PENDING) {
+                    taskLifecycle.transition(task, TaskStatus.BLOCKED);
+                }
+            }
+        }
+        if (workflow.getStatus() == WorkflowStatus.RUNNING) {
             workflowLifecycle.transition(workflow, WorkflowStatus.SAFE_STOPPED);
             workflow.setFailureReason("Synthetic execution blocked by entry or policy gate");
         }
     }
 
-    private void blockDownstream(UUID workflowId, int planVersion, UUID failedTaskId) {
-        ArrayDeque<UUID> pending = new ArrayDeque<>();
-        pending.add(failedTaskId);
-        while (!pending.isEmpty()) {
-            UUID parentId = pending.removeFirst();
-            for (com.agenticsdlc.orchestrator.model.TaskDependency dependency :
-                    dependencyRepository.findByWorkflowRunIdAndPlanVersion(workflowId, planVersion)) {
-                if (!dependency.getDependsOnTaskId().equals(parentId)) continue;
-                WorkflowTask child = taskRepository.findById(dependency.getTaskId()).orElse(null);
-                if (child != null && child.getStatus() != TaskStatus.SUCCEEDED
-                        && child.getStatus() != TaskStatus.FAILED
-                        && child.getStatus() != TaskStatus.ROLLED_BACK
-                        && child.getStatus() != TaskStatus.SKIPPED
-                        && child.getStatus() != TaskStatus.BLOCKED) {
-                    taskLifecycle.transition(child, TaskStatus.BLOCKED);
-                    pending.addLast(child.getId());
-                }
-            }
-        }
-    }
-
-    private void markWorkflowFailed(UUID workflowId, String reason) {
-        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
-        if (workflow != null && workflow.getStatus() != WorkflowStatus.FAILED
-                && workflow.getStatus() != WorkflowStatus.SAFE_STOPPED) {
-            workflowLifecycle.transition(workflow, WorkflowStatus.FAILED);
-            workflow.setFailureReason(reason);
-        }
-    }
 }

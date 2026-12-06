@@ -14,8 +14,14 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest(properties = {
@@ -67,6 +73,59 @@ class ExecutionPlanPersistenceIntegrationTests {
                 () -> planService.register(new ExecutionPlan(workflowId, 1,
                         List.of(new ExecutionPlan.PlanTask(taskId, "Renamed", "conflicting identity",
                                 TaskType.TESTING, RiskLevel.LOW, false, 0)), List.of())));
+    }
+
+    @Test
+    void concurrentPlanRegistrationAndStartAreSerialized() throws Exception {
+        UUID workflowId = workflowService.create(new CreateWorkflowRequest("Concurrent", "Serialize", null)).id();
+        UUID taskId = UUID.randomUUID();
+        CountDownLatch ready = new CountDownLatch(2);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> registration = executor.submit(() -> {
+                ready.countDown();
+                planService.register(new ExecutionPlan(workflowId, 1,
+                        List.of(task(taskId, "A")), List.of()));
+            });
+            Future<?> conflictingRegistration = executor.submit(() -> {
+                ready.countDown();
+                planService.register(new ExecutionPlan(workflowId, 1,
+                        List.of(task(taskId, "Conflicting")), List.of()));
+            });
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            boolean oneSucceeded = false;
+            try {
+                registration.get(5, TimeUnit.SECONDS);
+                oneSucceeded = true;
+            } catch (java.util.concurrent.ExecutionException exception) {
+                assertTrue(exception.getCause() instanceof InvalidRequestException);
+            }
+            try {
+                conflictingRegistration.get(5, TimeUnit.SECONDS);
+                oneSucceeded = true;
+            } catch (java.util.concurrent.ExecutionException exception) {
+                assertTrue(exception.getCause() instanceof InvalidRequestException);
+            }
+            assertTrue(oneSucceeded);
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
+    void rejectsConflictingSameVersionDependencies() {
+        UUID workflowId = workflowService.create(new CreateWorkflowRequest("DependencyConflict", "Reject conflict", null)).id();
+        UUID taskA = UUID.randomUUID();
+        UUID taskB = UUID.randomUUID();
+
+        planService.register(new ExecutionPlan(workflowId, 1,
+                List.of(task(taskA, "A"), task(taskB, "B")),
+                List.of(new ExecutionPlan.PlanDependency(taskB, taskA))));
+
+        assertThrows(InvalidRequestException.class, () -> planService.register(new ExecutionPlan(workflowId, 1,
+                List.of(task(taskA, "A"), task(taskB, "B")),
+                List.of(new ExecutionPlan.PlanDependency(taskA, taskB)))));
     }
 
     @Test

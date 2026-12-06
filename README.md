@@ -72,7 +72,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/exec
 Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/execution/progress"
 ```
 
-This only runs deterministic synthetic tasks. It does not execute source mutations, shell commands, external network operations, or AI agents.
+This only runs deterministic synthetic tasks. It uses a bounded local thread pool and queue, but does not execute source mutations, shell commands, external network operations, or AI agents.
 
 ## Workflow API examples
 

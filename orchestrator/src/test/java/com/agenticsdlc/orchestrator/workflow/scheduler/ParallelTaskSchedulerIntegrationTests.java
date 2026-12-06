@@ -13,6 +13,7 @@ import com.agenticsdlc.orchestrator.workflow.contracts.TaskExecutionResult;
 import com.agenticsdlc.orchestrator.workflow.contracts.TaskExecutor;
 import com.agenticsdlc.orchestrator.workflow.execution.ExecutionPlan;
 import com.agenticsdlc.orchestrator.workflow.execution.ExecutionPlanService;
+import com.agenticsdlc.orchestrator.workflow.persist.TaskExecutionPersistenceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,6 +51,7 @@ class ParallelTaskSchedulerIntegrationTests {
     @Autowired private WorkflowService workflowService;
     @Autowired private ExecutionPlanService planService;
     @Autowired private ParallelTaskScheduler scheduler;
+    @Autowired private TaskExecutionPersistenceService persistenceService;
 
     @BeforeEach
     void resetExecutor() {
@@ -69,12 +72,64 @@ class ParallelTaskSchedulerIntegrationTests {
 
         assertTrue(scheduler.start(workflowId));
         assertTrue(ControllableExecutor.allExecuted.await(5, TimeUnit.SECONDS));
-        awaitWorkflowStatus(workflowId, WorkflowStatus.COMPLETED);
+        scheduler.awaitCompletion(workflowId, 5000);
 
         ExecutionProgressResponse progress = scheduler.progress(workflowId);
         assertEquals(WorkflowStatus.COMPLETED.name(), progress.workflowStatus());
         assertEquals(5, progress.taskStatuses().values().stream()
                 .filter(status -> status.name().equals("SUCCEEDED")).count());
+    }
+
+    @Test
+    void parallelBranchesOverlapAndDependentJoinWaitsForBoth() throws Exception {
+        UUID workflowId = workflowService.create(new CreateWorkflowRequest("Parallel", "Run parallel", null)).id();
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        UUID d = UUID.randomUUID();
+        UUID e = UUID.randomUUID();
+
+        planService.register(diamondPlan(workflowId, a, b, c, d, e));
+        ControllableExecutor.configure(5, null);
+        ControllableExecutor.parallelBarrier = new CountDownLatch(2);
+        ControllableExecutor.parallelTaskOne = c;
+        ControllableExecutor.parallelTaskTwo = d;
+
+        assertTrue(scheduler.start(workflowId));
+        assertTrue(ControllableExecutor.allExecuted.await(5, TimeUnit.SECONDS));
+        scheduler.awaitCompletion(workflowId, 5000);
+
+        assertTrue(ControllableExecutor.executionOrder.indexOf(b)
+                < ControllableExecutor.executionOrder.indexOf(c));
+        assertTrue(ControllableExecutor.executionOrder.indexOf(b)
+                < ControllableExecutor.executionOrder.indexOf(d));
+        assertTrue(ControllableExecutor.executionOrder.indexOf(c)
+                < ControllableExecutor.executionOrder.indexOf(e));
+        assertTrue(ControllableExecutor.executionOrder.indexOf(d)
+                < ControllableExecutor.executionOrder.indexOf(e));
+        assertEquals(5, ControllableExecutor.executed.size());
+        assertTrue(ControllableExecutor.maximumActiveExecutions.get() <= 4);
+    }
+
+    @Test
+    void queueBeyondCapacityCompletesAndEachTaskExecutesOnce() throws Exception {
+        UUID workflowId = workflowService.create(new CreateWorkflowRequest("Queue", "Run queue", null)).id();
+        List<ExecutionPlan.PlanTask> tasks = new ArrayList<>(110);
+        for (int index = 0; index < 110; index++) {
+            UUID taskId = UUID.randomUUID();
+            tasks.add(planTask(taskId, "T" + index, TaskType.TESTING));
+        }
+        ExecutionPlan plan = new ExecutionPlan(workflowId, 1, tasks, List.of());
+        planService.register(plan);
+        ControllableExecutor.configure(110, null);
+
+        assertTrue(scheduler.start(workflowId));
+        assertTrue(ControllableExecutor.allExecuted.await(10, TimeUnit.SECONDS));
+        scheduler.awaitCompletion(workflowId, 10000);
+
+        assertEquals(110, ControllableExecutor.executed.size());
+        assertEquals(110, ControllableExecutor.executionOrder.size());
+        assertTrue(ControllableExecutor.maximumActiveExecutions.get() <= 4);
     }
 
     @Test
@@ -95,7 +150,7 @@ class ParallelTaskSchedulerIntegrationTests {
 
         assertTrue(scheduler.start(workflowId));
         assertTrue(ControllableExecutor.allExecuted.await(5, TimeUnit.SECONDS));
-        awaitWorkflowStatus(workflowId, WorkflowStatus.COMPLETED);
+        scheduler.awaitCompletion(workflowId, 5000);
 
         assertTrue(ControllableExecutor.executionOrder.indexOf(a)
                 < ControllableExecutor.executionOrder.indexOf(b));
@@ -121,10 +176,29 @@ class ParallelTaskSchedulerIntegrationTests {
 
         assertTrue(scheduler.start(workflowId));
         assertTrue(ControllableExecutor.allExecuted.await(5, TimeUnit.SECONDS));
-        awaitWorkflowStatus(workflowId, WorkflowStatus.FAILED);
+        scheduler.awaitCompletion(workflowId, 5000);
 
         assertFalse(ControllableExecutor.executionOrder.contains(c));
         assertFalse(scheduler.progress(workflowId).workflowStatus().equals(WorkflowStatus.COMPLETED.name()));
+    }
+
+    @Test
+    void staleAndInvalidResultsAreRejected() {
+        UUID workflowId = workflowService.create(new CreateWorkflowRequest("Stale", "Reject stale", null)).id();
+        UUID taskId = UUID.randomUUID();
+        planService.register(new ExecutionPlan(workflowId, 1,
+                List.of(planTask(taskId, "A", TaskType.TESTING)), List.of()));
+
+        Instant now = Instant.now();
+        TaskExecutionResult stale = new TaskExecutionResult(workflowId, taskId, 2, 1,
+                ExecutionOutcome.SUCCEEDED, Map.of("output", "late"), FailureCategory.NONE,
+                null, now, now, List.of());
+        assertFalse(persistenceService.recordResult(stale));
+
+        TaskExecutionResult invalidAttempt = new TaskExecutionResult(workflowId, taskId, 1, 99,
+                ExecutionOutcome.SUCCEEDED, Map.of("output", "late"), FailureCategory.NONE,
+                null, now, now, List.of());
+        assertFalse(persistenceService.recordResult(invalidAttempt));
     }
 
     @Test
@@ -140,15 +214,6 @@ class ParallelTaskSchedulerIntegrationTests {
 
         assertTrue(scheduler.start(emptyWorkflowId));
         assertFalse(scheduler.start(emptyWorkflowId));
-    }
-
-    private void awaitWorkflowStatus(UUID workflowId, WorkflowStatus expected) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (System.nanoTime() < deadline) {
-            if (scheduler.progress(workflowId).workflowStatus().equals(expected.name())) return;
-            Thread.onSpinWait();
-        }
-        assertEquals(expected.name(), scheduler.progress(workflowId).workflowStatus());
     }
 
     private static ExecutionPlan diamondPlan(UUID workflowId, UUID a, UUID b, UUID c, UUID d, UUID e) {
@@ -184,12 +249,22 @@ class ParallelTaskSchedulerIntegrationTests {
         private static volatile UUID failedTaskId;
         static final List<UUID> executionOrder = Collections.synchronizedList(new ArrayList<>());
         static final Set<UUID> executed = ConcurrentHashMap.newKeySet();
+        static volatile CountDownLatch parallelBarrier;
+        static volatile UUID parallelTaskOne;
+        static volatile UUID parallelTaskTwo;
+        static final AtomicInteger activeExecutions = new AtomicInteger();
+        static final AtomicInteger maximumActiveExecutions = new AtomicInteger();
 
         static void reset() {
             executionOrder.clear();
             executed.clear();
             allExecuted = new CountDownLatch(1);
             failedTaskId = null;
+            parallelBarrier = null;
+            parallelTaskOne = null;
+            parallelTaskTwo = null;
+            activeExecutions.set(0);
+            maximumActiveExecutions.set(0);
         }
 
         static void configure(int executions, UUID failureTaskId) {
@@ -199,18 +274,33 @@ class ParallelTaskSchedulerIntegrationTests {
 
         @Override
         public TaskExecutionResult execute(TaskExecutionRequest request) {
-            executionOrder.add(request.taskId());
-            executed.add(request.taskId());
-            Instant now = Instant.now();
-            ExecutionOutcome outcome = request.taskId().equals(failedTaskId)
-                    ? ExecutionOutcome.FAILED : ExecutionOutcome.SUCCEEDED;
-            allExecuted.countDown();
-            return new TaskExecutionResult(request.workflowId(), request.taskId(), request.planVersion(),
-                    request.attemptNumber(), outcome,
-                    outcome == ExecutionOutcome.SUCCEEDED ? Map.of("syntheticOutput", "ok") : Map.of(),
-                    outcome == ExecutionOutcome.SUCCEEDED ? FailureCategory.NONE : FailureCategory.EXECUTION,
-                    outcome == ExecutionOutcome.SUCCEEDED ? null : "controlled synthetic failure",
-                    now, Instant.now(), List.of("synthetic://" + request.taskId()));
+            int active = activeExecutions.incrementAndGet();
+            maximumActiveExecutions.accumulateAndGet(active, Math::max);
+            try {
+                executionOrder.add(request.taskId());
+                if (parallelBarrier != null
+                        && (request.taskId().equals(parallelTaskOne) || request.taskId().equals(parallelTaskTwo))) {
+                    parallelBarrier.countDown();
+                    try {
+                        parallelBarrier.await(5, TimeUnit.SECONDS);
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                executed.add(request.taskId());
+                Instant now = Instant.now();
+                ExecutionOutcome outcome = request.taskId().equals(failedTaskId)
+                        ? ExecutionOutcome.FAILED : ExecutionOutcome.SUCCEEDED;
+                allExecuted.countDown();
+                return new TaskExecutionResult(request.workflowId(), request.taskId(), request.planVersion(),
+                        request.attemptNumber(), outcome,
+                        outcome == ExecutionOutcome.SUCCEEDED ? Map.of("syntheticOutput", "ok") : Map.of(),
+                        outcome == ExecutionOutcome.SUCCEEDED ? FailureCategory.NONE : FailureCategory.EXECUTION,
+                        outcome == ExecutionOutcome.SUCCEEDED ? null : "controlled synthetic failure",
+                        now, Instant.now(), List.of("synthetic://" + request.taskId()));
+            } finally {
+                activeExecutions.decrementAndGet();
+            }
         }
     }
 }

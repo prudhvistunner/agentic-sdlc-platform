@@ -62,7 +62,13 @@ Dependency graph and execution planning use bounded in-memory structures over pe
 
 ## Stateful parallel execution
 
-The local scheduler uses a bounded four-thread executor and a bounded work queue. It claims tasks in short pessimistic-lock transactions, executes immutable request objects outside transaction boundaries, persists results in short transactions, validates exit gates, and releases downstream tasks only after persisted success. Independent branches execute concurrently; dependent tasks remain blocked until every mandatory prerequisite succeeds.
+The local scheduler uses a bounded four-thread executor and a bounded 100-task work queue. It builds one `DependencyGraph` snapshot per active workflow and maintains an in-memory ready queue, prerequisite counters, upstream outputs and submitted-task state. Ready-state coordination is synchronized per workflow; bulk-loaded task/dependency state avoids repeated full graph scans and per-edge `findById` calls.
+
+Graph readiness processing is expected O(V + E) excluding database and task-execution costs. Successful task completion decrements only downstream prerequisite counters and persists newly ready task IDs in a bulk operation. Failure propagation traverses downstream successors iteratively. The scheduler does not hold transactions or managed JPA entities during worker execution.
+
+Database lock ordering is workflow first, then task. This is consistent across plan registration, workflow start, task claim, result recording and failure propagation. Optimistic locking remains enabled for stale update detection.
+
+Independent branches execute concurrently; dependent tasks remain blocked until every mandatory prerequisite commits successfully. Queue rejection returns ready work to the coordinator rather than failing the workflow; workers completing later trigger rescheduling. External exactly-once execution is not claimed: persistence and synthetic execution may be retried only through the bounded local state machine.
 
 Entry gates fail closed for approval-required and high-risk tasks. The local synthetic executor is limited to low-risk synthetic tasks and performs no source mutation, shell execution, or external network access. Exit gates reject stale plan results, failed outcomes, and missing output context.
 
