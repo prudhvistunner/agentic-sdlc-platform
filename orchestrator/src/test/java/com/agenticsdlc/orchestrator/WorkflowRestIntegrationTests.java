@@ -53,9 +53,10 @@ class WorkflowRestIntegrationTests {
 
     @Test
     void rejectBlankRequirementAndOversizedName() throws Exception {
+        CreateWorkflowRequest blankRequest = new CreateWorkflowRequest("valid", "   ", null);
         mockMvc.perform(post("/api/v1/workflows")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"valid\",\"originalRequirement\":\"   \\"}"))
+                        .content(objectMapper.writeValueAsString(blankRequest)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Invalid request"));
 
