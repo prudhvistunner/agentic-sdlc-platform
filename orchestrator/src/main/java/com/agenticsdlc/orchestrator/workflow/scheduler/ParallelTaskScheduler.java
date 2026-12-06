@@ -10,7 +10,6 @@ import com.agenticsdlc.orchestrator.repository.TaskDependencyRepository;
 import com.agenticsdlc.orchestrator.repository.WorkflowRunRepository;
 import com.agenticsdlc.orchestrator.repository.WorkflowTaskRepository;
 import com.agenticsdlc.orchestrator.workflow.WorkflowLifecycleService;
-import com.agenticsdlc.orchestrator.workflow.TaskLifecycleService;
 import com.agenticsdlc.orchestrator.workflow.contracts.ExecutionOutcome;
 import com.agenticsdlc.orchestrator.workflow.contracts.TaskExecutionRequest;
 import com.agenticsdlc.orchestrator.workflow.contracts.TaskExecutionResult;
@@ -23,7 +22,6 @@ import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +42,6 @@ public class ParallelTaskScheduler {
     private final TaskExecutionPersistenceService persistenceService;
     private final TaskExecutor taskExecutor;
     private final WorkflowLifecycleService workflowLifecycle;
-    private final TaskLifecycleService taskLifecycle;
     private final EntryGateEvaluator entryGate = new EntryGateEvaluator();
     private final ExitGateEvaluator exitGate = new ExitGateEvaluator();
     private final ThreadPoolExecutor executor;
@@ -56,15 +53,13 @@ public class ParallelTaskScheduler {
                                  TaskDependencyRepository dependencyRepository,
                                  TaskExecutionPersistenceService persistenceService,
                                  TaskExecutor taskExecutor,
-                                 WorkflowLifecycleService workflowLifecycle,
-                                 TaskLifecycleService taskLifecycle) {
+                                 WorkflowLifecycleService workflowLifecycle) {
         this.workflowRepository = workflowRepository;
         this.taskRepository = taskRepository;
         this.dependencyRepository = dependencyRepository;
         this.persistenceService = persistenceService;
         this.taskExecutor = taskExecutor;
         this.workflowLifecycle = workflowLifecycle;
-        this.taskLifecycle = taskLifecycle;
         this.executor = new ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS,
                 new ArrayBlockingQueue<>(100), new ThreadPoolExecutor.AbortPolicy());
         this.executor.prestartAllCoreThreads();
@@ -74,24 +69,50 @@ public class ParallelTaskScheduler {
         synchronized (activeWorkflows) {
             if (!activeWorkflows.add(workflowId)) return false;
         }
-        WorkflowRun workflow = workflowRepository.findById(workflowId)
-                .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
-        if (workflow.getStatus() == WorkflowStatus.RUNNING || workflow.getStatus() == WorkflowStatus.VALIDATING) {
+
+        boolean transitionedToRunning = false;
+        try {
+            WorkflowRun workflow = workflowRepository.findById(workflowId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
+
+            if (workflow.getStatus() == WorkflowStatus.RUNNING
+                    || workflow.getStatus() == WorkflowStatus.VALIDATING) {
+                throw new InvalidRequestException("Workflow execution is already active");
+            }
+
+            List<WorkflowTask> activeTasks = taskRepository.findByWorkflowRunIdAndPlanVersion(
+                    workflowId, workflow.getPlanVersion());
+            if (activeTasks.isEmpty()) {
+                throw new InvalidRequestException("Workflow has no tasks in the active plan");
+            }
+
+            if (workflow.getStatus() == WorkflowStatus.CREATED) {
+                workflowLifecycle.transition(workflow, WorkflowStatus.ANALYZING);
+                workflowLifecycle.transition(workflow, WorkflowStatus.PLANNING);
+                workflowLifecycle.transition(workflow, WorkflowStatus.RUNNING);
+            } else if (workflow.getStatus() == WorkflowStatus.PLANNING
+                    || workflow.getStatus() == WorkflowStatus.REPLANNING) {
+                workflowLifecycle.transition(workflow, WorkflowStatus.RUNNING);
+            } else {
+                throw new InvalidRequestException("Workflow is not eligible for execution");
+            }
+            transitionedToRunning = true;
+
+            workflowRepository.save(workflow);
+            scheduleReadyTasks(workflowId, workflow.getPlanVersion());
+            return true;
+        } catch (RuntimeException exception) {
+            if (transitionedToRunning) {
+                WorkflowRun runningWorkflow = workflowRepository.findById(workflowId).orElse(null);
+                if (runningWorkflow != null && runningWorkflow.getStatus() == WorkflowStatus.RUNNING) {
+                    workflowLifecycle.transition(runningWorkflow, WorkflowStatus.SAFE_STOPPED);
+                    workflowRepository.save(runningWorkflow);
+                }
+            }
             activeWorkflows.remove(workflowId);
-            throw new InvalidRequestException("Workflow execution is already active");
+            futures.remove(workflowId);
+            throw exception;
         }
-        if (workflow.getStatus() == WorkflowStatus.CREATED) {
-            workflowLifecycle.transition(workflow, WorkflowStatus.PLANNING);
-        }
-        if (workflow.getStatus() == WorkflowStatus.PLANNING
-                || workflow.getStatus() == WorkflowStatus.REPLANNING) {
-            workflowLifecycle.transition(workflow, WorkflowStatus.RUNNING);
-        } else if (workflow.getStatus() != WorkflowStatus.RUNNING) {
-            throw new InvalidRequestException("Workflow is not eligible for execution");
-        }
-        workflowRepository.save(workflow);
-        scheduleReadyTasks(workflowId, workflow.getPlanVersion());
-        return true;
     }
 
     private void scheduleReadyTasks(UUID workflowId, int planVersion) {
@@ -113,7 +134,9 @@ public class ParallelTaskScheduler {
                     task.getStatus(), prerequisitesSucceeded, task.getAttemptCount(),
                     task.getMaxRetries(), task.isApprovalRequired(), task.getRiskLevel());
             if (!entry.allowed()) {
-                blockTaskAndDownstream(workflowId, planVersion, task.getId(), entry.reason());
+                persistenceService.blockTaskAndDownstream(workflowId, planVersion,
+                        task.getId(), entry.reason());
+                cleanupWorkflowExecution(workflowId);
                 continue;
             }
 
@@ -135,6 +158,9 @@ public class ParallelTaskScheduler {
                 continue;
             }
             futures.computeIfAbsent(workflowId, key -> new ConcurrentHashMap<>()).put(task.getId(), future);
+            if (!activeWorkflows.contains(workflowId)) {
+                futures.remove(workflowId);
+            }
         }
     }
 
@@ -159,12 +185,24 @@ public class ParallelTaskScheduler {
                     exit.reason(), result.startedAt(), now, result.artifactReferences());
         }
 
-        if (persistenceService.recordResult(result)) {
-            if (result.outcome() == ExecutionOutcome.SUCCEEDED) {
+        boolean recorded = persistenceService.recordResult(result);
+        if (recorded && result.outcome() == ExecutionOutcome.SUCCEEDED) {
+            WorkflowRun workflow = workflowRepository.findById(request.workflowId()).orElse(null);
+            if (workflow != null && workflow.getStatus() == WorkflowStatus.RUNNING) {
                 scheduleReadyTasks(request.workflowId(), planVersion);
             }
         }
-        futures.getOrDefault(request.workflowId(), Map.of()).remove(request.taskId());
+
+        WorkflowRun workflow = workflowRepository.findById(request.workflowId()).orElse(null);
+        if (workflow != null && (workflow.getStatus() == WorkflowStatus.COMPLETED
+                || workflow.getStatus() == WorkflowStatus.FAILED
+                || workflow.getStatus() == WorkflowStatus.SAFE_STOPPED
+                || workflow.getStatus() == WorkflowStatus.REJECTED)) {
+            cleanupWorkflowExecution(request.workflowId());
+        }
+
+        Map<UUID, Future<?>> workflowFutures = futures.get(request.workflowId());
+        if (workflowFutures != null) workflowFutures.remove(request.taskId());
     }
 
     private Map<String, String> upstreamOutputs(List<com.agenticsdlc.orchestrator.model.TaskDependency> dependencies,
@@ -180,32 +218,6 @@ public class ParallelTaskScheduler {
         return Map.copyOf(output);
     }
 
-    private void blockTaskAndDownstream(UUID workflowId, int planVersion, UUID taskId, String reason) {
-        ArrayDeque<UUID> pending = new ArrayDeque<>();
-        pending.add(taskId);
-        while (!pending.isEmpty()) {
-            UUID current = pending.removeFirst();
-            taskRepository.findById(current).ifPresent(task -> {
-                if (task.getStatus() != TaskStatus.BLOCKED && task.getStatus() != TaskStatus.SUCCEEDED) {
-                    task.setFailureReason(reason);
-                    taskLifecycleSafeBlock(task);
-                }
-            });
-            for (com.agenticsdlc.orchestrator.model.TaskDependency dependency :
-                    dependencyRepository.findByWorkflowRunIdAndPlanVersion(workflowId, planVersion)) {
-                if (dependency.getDependsOnTaskId().equals(current)) pending.addLast(dependency.getTaskId());
-            }
-        }
-    }
-
-    private void taskLifecycleSafeBlock(WorkflowTask task) {
-        if (task.getStatus() == TaskStatus.PENDING || task.getStatus() == TaskStatus.READY
-                || task.getStatus() == TaskStatus.RETRY_PENDING) {
-            taskLifecycle.transition(task, TaskStatus.BLOCKED);
-            taskRepository.save(task);
-        }
-    }
-
     public ExecutionProgressResponse progress(UUID workflowId) {
         WorkflowRun workflow = workflowRepository.findById(workflowId)
                 .orElseThrow(() -> new ResourceNotFoundException("Workflow " + workflowId + " was not found"));
@@ -217,10 +229,15 @@ public class ParallelTaskScheduler {
                 Map.copyOf(statuses), workflow.getStatus().name());
     }
 
+    private void cleanupWorkflowExecution(UUID workflowId) {
+        futures.remove(workflowId);
+        activeWorkflows.remove(workflowId);
+    }
+
     public void cancel(UUID workflowId) {
         Map<UUID, Future<?>> workflowFutures = futures.remove(workflowId);
         if (workflowFutures != null) workflowFutures.values().forEach(future -> future.cancel(true));
-        activeWorkflows.remove(workflowId);
+        cleanupWorkflowExecution(workflowId);
         workflowRepository.findById(workflowId).ifPresent(workflow -> {
             if (workflow.getStatus() == WorkflowStatus.RUNNING) {
                 workflowLifecycle.transition(workflow, WorkflowStatus.SAFE_STOPPED);

@@ -16,7 +16,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
-import org.hibernate.annotations.UuidGenerator;
 
 import java.time.Instant;
 import java.util.Map;
@@ -36,7 +35,6 @@ import com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException;
 public class WorkflowTask {
 
     @Id
-    @UuidGenerator
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
@@ -149,6 +147,7 @@ public class WorkflowTask {
             throw new IllegalArgumentException("Maximum retries cannot exceed " + MAX_ADDITIONAL_RETRIES);
         }
         if (planVersion <= 0) throw new IllegalArgumentException("Plan version must be positive");
+        this.id = UUID.randomUUID();
         this.workflowRunId = workflowRunId;
         this.taskName = taskName;
         this.description = description;

@@ -14,6 +14,8 @@ import com.agenticsdlc.orchestrator.workflow.graph.GraphDependency;
 import com.agenticsdlc.orchestrator.workflow.graph.GraphTask;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,6 +29,9 @@ public class ExecutionPlanService {
     private final WorkflowRunRepository workflowRepository;
     private final WorkflowTaskRepository taskRepository;
     private final TaskDependencyRepository dependencyRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public ExecutionPlanService(WorkflowRunRepository workflowRepository,
                                 WorkflowTaskRepository taskRepository,
@@ -76,11 +81,18 @@ public class ExecutionPlanService {
                         || task.getPlanVersion() != plan.planVersion()) {
                     throw new InvalidRequestException("Plan task belongs to a different workflow or plan");
                 }
+                if (!task.getTaskName().equals(planTask.taskName())
+                        || task.getTaskType() != planTask.taskType()
+                        || task.getRiskLevel() != planTask.riskLevel()
+                        || task.isApprovalRequired() != planTask.approvalRequired()
+                        || task.getMaxRetries() != planTask.maxRetries()) {
+                    throw new InvalidRequestException("Conflicting existing task identity");
+                }
             } else {
                 WorkflowTask task = new WorkflowTask(planTask.taskId(), plan.workflowId(), planTask.taskName(),
                         planTask.description(), planTask.taskType(), planTask.riskLevel(),
                         planTask.approvalRequired(), planTask.maxRetries(), plan.planVersion());
-                taskRepository.save(task);
+                entityManager.persist(task);
             }
         }
 

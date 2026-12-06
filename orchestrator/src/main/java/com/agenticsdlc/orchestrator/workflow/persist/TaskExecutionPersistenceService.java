@@ -12,6 +12,7 @@ import com.agenticsdlc.orchestrator.repository.WorkflowTaskRepository;
 import com.agenticsdlc.orchestrator.workflow.TaskLifecycleService;
 import com.agenticsdlc.orchestrator.workflow.WorkflowLifecycleService;
 import com.agenticsdlc.orchestrator.workflow.contracts.TaskExecutionResult;
+import com.agenticsdlc.orchestrator.model.RiskLevel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,15 +76,39 @@ public class TaskExecutionPersistenceService {
                         .reduce((left, right) -> left + "\n" + right).orElse(null));
         task.setFailureReason(result.sanitizedFailureReason());
         taskLifecycle.transition(task,
-                result.outcome().name().equals("SUCCEEDED") ? TaskStatus.SUCCEEDED : TaskStatus.FAILED,
+                result.outcome() == com.agenticsdlc.orchestrator.workflow.contracts.ExecutionOutcome.SUCCEEDED
+                        ? TaskStatus.SUCCEEDED : TaskStatus.FAILED,
                 result.completedAt());
 
-        if (result.outcome().name().equals("SUCCEEDED")) {
+        if (result.outcome() == com.agenticsdlc.orchestrator.workflow.contracts.ExecutionOutcome.SUCCEEDED) {
             releaseReadyDependents(task.getWorkflowRunId(), task.getPlanVersion(), task.getId());
+            finalizeWorkflowIfComplete(task.getWorkflowRunId(), task.getPlanVersion());
         } else {
             blockDownstream(task.getWorkflowRunId(), task.getPlanVersion(), task.getId());
             markWorkflowFailed(task.getWorkflowRunId(), result.sanitizedFailureReason());
         }
+        return true;
+    }
+
+    @Transactional
+    public boolean finalizeWorkflowIfComplete(UUID workflowId, int planVersion) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
+        if (workflow == null || workflow.getStatus() != WorkflowStatus.RUNNING
+                || workflow.getPlanVersion() != planVersion) return false;
+
+        List<WorkflowTask> tasks = taskRepository.findByWorkflowRunIdAndPlanVersion(workflowId, planVersion);
+        if (tasks.isEmpty()) return false;
+
+        boolean allSucceeded = tasks.stream().allMatch(task -> {
+            if (task.getStatus() != TaskStatus.SUCCEEDED) return false;
+            if (task.isApprovalRequired()) return false;
+            if (task.getRiskLevel() == RiskLevel.HIGH || task.getRiskLevel() == RiskLevel.CRITICAL) return false;
+            return task.getOutputContext() != null && !task.getOutputContext().isBlank();
+        });
+        if (!allSucceeded) return false;
+
+        workflowLifecycle.transition(workflow, WorkflowStatus.VALIDATING);
+        workflowLifecycle.transition(workflow, WorkflowStatus.COMPLETED);
         return true;
     }
 
@@ -102,6 +127,22 @@ public class TaskExecutionPersistenceService {
             if (prerequisitesSucceeded) {
                 taskLifecycle.transition(dependent, TaskStatus.READY);
             }
+        }
+    }
+
+    @Transactional
+    public void blockTaskAndDownstream(UUID workflowId, int planVersion, UUID failedTaskId, String reason) {
+        blockDownstream(workflowId, planVersion, failedTaskId);
+        WorkflowTask root = taskRepository.findById(failedTaskId).orElse(null);
+        if (root != null) root.setFailureReason(reason);
+        markWorkflowSafeStopped(workflowId);
+    }
+
+    private void markWorkflowSafeStopped(UUID workflowId) {
+        WorkflowRun workflow = workflowRepository.findWithLockById(workflowId).orElse(null);
+        if (workflow != null && workflow.getStatus() == WorkflowStatus.RUNNING) {
+            workflowLifecycle.transition(workflow, WorkflowStatus.SAFE_STOPPED);
+            workflow.setFailureReason("Synthetic execution blocked by entry or policy gate");
         }
     }
 
