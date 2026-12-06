@@ -12,9 +12,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.List;
 
 public interface WorkflowRunRepository extends JpaRepository<WorkflowRun, UUID> {
     Page<WorkflowRun> findByStatus(WorkflowStatus status, Pageable pageable);
+    List<WorkflowRun> findByStatus(WorkflowStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select workflow from WorkflowRun workflow where workflow.id = :id")

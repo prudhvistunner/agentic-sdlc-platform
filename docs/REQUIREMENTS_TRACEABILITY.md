@@ -14,29 +14,29 @@ Status meanings:
 | AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | PARTIAL_IMPLEMENTED | An expected O(V+E) Kahn graph uses HashMap lookup, HashSet edge deduplication, adjacency lists and in-degree counters. It supports cycle detection, topological order, immediate/transitive downstream traversal and incremental readiness coordination; distributed DAG scheduling is not implemented.
-| EG-001 | Entry and exit gates | PARTIAL_IMPLEMENTED | Entry and exit gate contracts validate eligibility, prerequisites, attempts, authorization, outcomes, output and plan version. Approval and high-risk authorization enforcement is fail closed.
-| EP-001 | Sequential and parallel execution | PARTIAL_IMPLEMENTED | A bounded local thread-pool scheduler executes independent ready tasks concurrently and releases dependency successors after committed prerequisite success. The implementation is local and single-instance; distributed exactly-once execution is not implemented.
-| SY-001 | Synchronization | PARTIAL_IMPLEMENTED | Per-workflow synchronized coordinator state and persisted prerequisite counters release joins after committed successful prerequisites. Distributed synchronization and exactly-once external side effects are not implemented.
-| PW-001 | Persistent workflow state | PARTIAL_IMPLEMENTED | Workflow/task persistence, lifecycle state, optimistic locking and short execution transactions exist. Restart reconciliation is local and not distributed or automatically replaying.
-| XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Versioned workflow context entities and repository queries exist; no cross-stage transfer execution exists. |
+| DG-001 | Dependency graph | IMPLEMENTED_NOT_VERIFIED | Immutable Kahn graph with hash-based edge deduplication, immediate and transitive traversal; local graph tests. |
+| EG-001 | Entry and exit gates | PARTIAL_IMPLEMENTED | Synthetic gates enforce eligibility, persisted prerequisites, attempt limits, low-risk-only policy, result identity, output and evidence markers; real artifact and approval verification pending. |
+| EP-001 | Sequential and parallel execution | IMPLEMENTED_NOT_VERIFIED | Bounded local executor and round-robin ready-workflow queue; concurrency regression tests. |
+| SY-001 | Synchronization | IMPLEMENTED_NOT_VERIFIED | Incremental prerequisite counters release work after committed results; independent persisted prerequisite checks. |
+| PW-001 | Persistent workflow state | IMPLEMENTED_NOT_VERIFIED | Durable H2 state, optimistic locking, short transactions and startup safe-stop; no automatic replay. |
+| XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Committed synthetic upstream outputs transfer to dependent tasks; real agent context and versioned decision integration pending. |
 | DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
 | BR-001 | Bounded retries | PARTIAL_IMPLEMENTED | WorkflowTask validates and bounds additional retry attempts, but no retry scheduler or execution policy is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
 | RB-001 | Rollback | PARTIAL_IMPLEMENTED | ROLLED_BACK task and workflow states and timestamps exist, but no rollback executor or compensation mechanism is implemented. |
-| SS-001 | Safe-stop | PARTIAL_IMPLEMENTED | Local cancellation and restart reconciliation mark interrupted workflows/tasks as stopped or invalidated; compensation and distributed safe-stop are not implemented.
-| SCC-001 | Security, compliance and change control | NOT_IMPLEMENTED | No security, compliance, or change-control policy implementation is present. |
+| SS-001 | Safe-stop | PARTIAL_IMPLEMENTED | Local transactional cancellation, failure cleanup and startup reconciliation; actual tool cancellation and compensation pending. |
+| SCC-001 | Security, compliance and change control | PARTIAL_IMPLEMENTED | Low-risk-only synthetic gate and no real tools; full policy and change control pending. |
 | AL-001 | Audit logging and traceability | NOT_IMPLEMENTED | No audit event model or logging implementation is present. |
 | MET-001 | Success rate, retry and rollback frequency | NOT_IMPLEMENTED | No metrics collection or reporting implementation is present. |
 | MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
 | DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
 | GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
-| TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Lifecycle, persistence, optimistic locking and REST test sources exist. Their successful execution has not been evidenced because no Maven run was approved. |
+| TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Existing and new regression test sources; rerun Maven after applying replacement files. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
 | SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
 | RISK-001 | Risks, assumptions, limitations and trade-offs | NOT_IMPLEMENTED | No structured risk, assumption, limitation, or trade-off domain is implemented. |
 
 ## Validation status
 
-No build or test execution has been represented as validation in this document. Capability status will change only when corresponding implementation and evidence exist.
+A previous local build had 42 passing tests. That result predates this scheduler hardening and does not validate the new source. Run `mvn clean verify` after applying the changes and record the actual test counts. The replacement production source was compiled with Java 17 compatibility and manually smoke-tested against the supplied runtime dependencies with in-memory H2: health, successful diamond, controlled failure, eight concurrent successful synthetic workflows, a 110-task plan alongside a competing workflow, medium-risk rejection, persisted prerequisite rejection and restart reconciliation. These checks do not replace the Maven suite.

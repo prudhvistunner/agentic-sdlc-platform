@@ -2,7 +2,7 @@
 
 ## Current scope
 
-The current implementation provides a Spring Boot orchestrator foundation with persisted workflow, task, dependency, context, and architecture-decision domain models. Lifecycle transitions are centralized on the workflow and task entities, and REST APIs support workflow creation and inspection. It does not yet contain agents, task execution, or a workflow engine.
+The current implementation provides a Spring Boot orchestrator foundation with persisted workflow, task, dependency, context, and architecture-decision domain models. Lifecycle transitions are centralized on the workflow and task entities, and REST APIs support workflow creation and inspection. It contains a working local synthetic workflow engine; real AI agents and code generation are not yet implemented.
 
 ## Separation between orchestrator and target application
 
@@ -62,17 +62,15 @@ Dependency graph and execution planning use bounded in-memory structures over pe
 
 ## Stateful parallel execution
 
-The local scheduler uses a bounded four-thread executor and a bounded 100-task work queue. It builds one `DependencyGraph` snapshot per active workflow and maintains an in-memory ready queue, prerequisite counters, upstream outputs and submitted-task state. Ready-state coordination is synchronized per workflow; bulk-loaded task/dependency state avoids repeated full graph scans and per-edge `findById` calls.
+The scheduler reserves at most four worker slots globally, backed by a four-thread executor with a bounded four-entry queue. One coordinator monitor serializes short scheduling and completion decisions. An event-driven round-robin queue of active workflows shares free slots; no worker waits for dependent tasks or holds a database transaction during execution.
 
-Graph readiness processing is expected O(V + E) excluding database and task-execution costs. Successful task completion decrements only downstream prerequisite counters and persists newly ready task IDs in a bulk operation. Failure propagation traverses downstream successors iteratively. The scheduler does not hold transactions or managed JPA entities during worker execution.
+Each execution owns one immutable dependency graph, task snapshots, prerequisite counts, committed output maps and ready IDs. Graph coordination is expected O(V + E) per successful plan, excluding database access, output sizes and cross-workflow queue coordination. Database claims independently check prerequisites, active plan, attempt budget and risk policy. On successful commit, the coordinator updates only direct children. Finalization validates the persisted plan once after all tasks have succeeded, rather than scanning after every result.
 
-Database lock ordering is workflow first, then task. This is consistent across plan registration, workflow start, task claim, result recording and failure propagation. Optimistic locking remains enabled for stale update detection.
+Workflow locks precede task locks in claims and result recording. Immutable request/result identities include workflow, plan, task and attempt. Output maps are stored as JSON; older synthetic key=value records are read for compatibility. Managed entities are not passed to worker executors. Graph readiness can be reconstructed from committed success records, but interrupted workflows are never automatically replayed.
 
-Independent branches execute concurrently; dependent tasks remain blocked until every mandatory prerequisite commits successfully. Queue rejection returns ready work to the coordinator rather than failing the workflow; workers completing later trigger rescheduling. External exactly-once execution is not claimed: persistence and synthetic execution may be retried only through the bounded local state machine.
+Synthetic mode permits only low-risk tasks that do not require approval. Entry gates verify eligibility and exit gates check outcome, identity, timestamps, output and an evidence reference. Synthetic evidence references are markers, not proof of real artifacts. Real human approvals, tool restrictions and actual artifact verification are later milestones.
 
-Entry gates fail closed for approval-required and high-risk tasks. The local synthetic executor is limited to low-risk synthetic tasks and performs no source mutation, shell execution, or external network access. Exit gates reject stale plan results, failed outcomes, and missing output context.
-
-Interrupted `RUNNING` tasks are reconciled to invalidated/safe-stopped states on restart. They are not automatically replayed because interruption can occur after non-idempotent side effects. Durable distributed coordination and replay guarantees remain future work.
+A failed task atomically fails the workflow, blocks unstarted tasks and invalidates other running tasks. Cancellation stops the active plan similarly, preserves committed results, and rejects late results. Already-dispatched work may finish; completion waits for worker callbacks to drain. No external compensation is claimed. A startup runner invokes transactional safe-stop for interrupted RUNNING or VALIDATING workflows. Database unavailability during reconciliation is logged and requires operator intervention/restart. The coordinator is single-instance only and does not provide durable distributed scheduling or exactly-once external effects.
 
 ## Persistence and observability
 

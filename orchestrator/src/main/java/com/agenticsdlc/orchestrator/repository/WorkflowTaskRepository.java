@@ -15,8 +15,11 @@ import java.util.UUID;
 public interface WorkflowTaskRepository extends JpaRepository<WorkflowTask, UUID> {
     List<WorkflowTask> findByWorkflowRunId(UUID workflowRunId);
     List<WorkflowTask> findByWorkflowRunIdAndStatus(UUID workflowRunId, TaskStatus status);
+    List<WorkflowTask> findByStatus(TaskStatus status);
     List<WorkflowTask> findByWorkflowRunIdAndPlanVersion(UUID workflowRunId, int planVersion);
     List<WorkflowTask> findByWorkflowRunIdAndPlanVersionAndStatus(UUID workflowRunId, int planVersion, TaskStatus status);
+    long countByWorkflowRunIdAndPlanVersion(UUID workflowRunId, int planVersion);
+    long countByWorkflowRunIdAndPlanVersionAndStatus(UUID workflowRunId, int planVersion, TaskStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select task from WorkflowTask task where task.id = :id")

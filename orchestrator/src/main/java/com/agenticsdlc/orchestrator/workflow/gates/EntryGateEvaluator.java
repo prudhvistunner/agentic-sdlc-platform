@@ -21,10 +21,9 @@ public final class EntryGateEvaluator {
         }
         if (!hasSuccessfulPrerequisites) return GateResult.reject("Mandatory prerequisites are incomplete");
         if (attemptCount >= maxRetries + 1) return GateResult.reject("Execution attempt budget exhausted");
-        if (approvalRequired || riskLevel == RiskLevel.HIGH || riskLevel == RiskLevel.CRITICAL) {
-            return GateResult.reject("Approval-required or high-risk tasks fail closed");
+        if (approvalRequired || riskLevel != RiskLevel.LOW) {
+            return GateResult.reject("Only low-risk tasks without approval requirements may execute in synthetic mode");
         }
-        if (riskLevel == null) return GateResult.reject("Risk level is required");
         return GateResult.allow();
     }
 }

@@ -4,6 +4,8 @@ import com.agenticsdlc.orchestrator.dto.CreateWorkflowRequest;
 import com.agenticsdlc.orchestrator.exception.InvalidRequestException;
 import com.agenticsdlc.orchestrator.model.RiskLevel;
 import com.agenticsdlc.orchestrator.model.TaskType;
+import com.agenticsdlc.orchestrator.model.TaskStatus;
+import com.agenticsdlc.orchestrator.workflow.persist.RestartReconciliationService;
 import com.agenticsdlc.orchestrator.model.WorkflowStatus;
 import com.agenticsdlc.orchestrator.service.WorkflowService;
 import com.agenticsdlc.orchestrator.workflow.contracts.ExecutionOutcome;
@@ -52,6 +54,8 @@ class ParallelTaskSchedulerIntegrationTests {
     @Autowired private ExecutionPlanService planService;
     @Autowired private ParallelTaskScheduler scheduler;
     @Autowired private TaskExecutionPersistenceService persistenceService;
+
+    @Autowired private RestartReconciliationService reconciliationService;
 
     @BeforeEach
     void resetExecutor() {
@@ -107,6 +111,7 @@ class ParallelTaskSchedulerIntegrationTests {
                 < ControllableExecutor.executionOrder.indexOf(e));
         assertTrue(ControllableExecutor.executionOrder.indexOf(d)
                 < ControllableExecutor.executionOrder.indexOf(e));
+        assertEquals("COMPLETED", scheduler.progress(workflowId).workflowStatus());
         assertEquals(5, ControllableExecutor.executed.size());
         assertTrue(ControllableExecutor.maximumActiveExecutions.get() <= 4);
     }
@@ -202,7 +207,7 @@ class ParallelTaskSchedulerIntegrationTests {
     }
 
     @Test
-    void duplicateAndInvalidStartsLeaveNoStaleActiveRegistration() {
+    void duplicateAndInvalidStartsLeaveNoStaleActiveRegistration() throws Exception {
         UUID emptyWorkflowId = workflowService.create(new CreateWorkflowRequest("Empty", "No plan", null)).id();
         assertThrows(InvalidRequestException.class, () -> scheduler.start(emptyWorkflowId));
 
@@ -214,6 +219,98 @@ class ParallelTaskSchedulerIntegrationTests {
 
         assertTrue(scheduler.start(emptyWorkflowId));
         assertFalse(scheduler.start(emptyWorkflowId));
+        scheduler.awaitCompletion(emptyWorkflowId, 5000);
+    }
+
+    @Test
+    void competingWorkflowsBothReceiveWorkerCapacity() throws Exception {
+        UUID first = workflowService.create(new CreateWorkflowRequest("First", "First workflow", null)).id();
+        UUID second = workflowService.create(new CreateWorkflowRequest("Second", "Second workflow", null)).id();
+        List<ExecutionPlan.PlanTask> firstTasks = new ArrayList<>();
+        for (int i = 0; i < 12; i++) firstTasks.add(planTask(UUID.randomUUID(), "Task " + i, TaskType.TESTING));
+        UUID secondTask = UUID.randomUUID();
+        planService.register(new ExecutionPlan(first, 1, firstTasks, List.of()));
+        planService.register(new ExecutionPlan(second, 1, List.of(planTask(secondTask, "Other", TaskType.TESTING)), List.of()));
+        ControllableExecutor.configure(13, null);
+        ControllableExecutor.holdTasks = firstTasks.stream().map(ExecutionPlan.PlanTask::taskId).collect(java.util.stream.Collectors.toSet());
+        ControllableExecutor.heldEntered = new CountDownLatch(4);
+        ControllableExecutor.releaseHeld = new CountDownLatch(1);
+        try {
+            assertTrue(scheduler.start(first));
+            assertTrue(ControllableExecutor.heldEntered.await(5, TimeUnit.SECONDS));
+            assertTrue(scheduler.start(second));
+        } finally {
+            ControllableExecutor.releaseHeld.countDown();
+        }
+        scheduler.awaitCompletion(first, 10000);
+        scheduler.awaitCompletion(second, 10000);
+        assertEquals("COMPLETED", scheduler.progress(first).workflowStatus());
+        assertEquals("COMPLETED", scheduler.progress(second).workflowStatus());
+        assertEquals(13, ControllableExecutor.executionOrder.size());
+        assertTrue(ControllableExecutor.maximumActiveExecutions.get() <= 4);
+        assertEquals(0, scheduler.activeExecutionCount());
+    }
+
+    @Test
+    void cancellationRejectsLateResultAndDrainsWorker() throws Exception {
+        UUID workflow = workflowService.create(new CreateWorkflowRequest("Cancel", "Cancel execution", null)).id();
+        UUID task = UUID.randomUUID(), dependent = UUID.randomUUID();
+        planService.register(new ExecutionPlan(workflow, 1, List.of(planTask(task, "Root", TaskType.TESTING),
+                planTask(dependent, "Child", TaskType.DOCUMENTATION)), List.of(new ExecutionPlan.PlanDependency(dependent, task))));
+        ControllableExecutor.configure(1, null);
+        ControllableExecutor.holdTasks = Set.of(task);
+        ControllableExecutor.heldEntered = new CountDownLatch(1);
+        ControllableExecutor.releaseHeld = new CountDownLatch(1);
+        try {
+            assertTrue(scheduler.start(workflow));
+            assertTrue(ControllableExecutor.heldEntered.await(5, TimeUnit.SECONDS));
+            scheduler.cancel(workflow);
+            assertEquals("SAFE_STOPPED", scheduler.progress(workflow).workflowStatus());
+            assertEquals(TaskStatus.INVALIDATED, scheduler.progress(workflow).taskStatuses().get(task));
+            assertThrows(java.util.concurrent.TimeoutException.class, () -> scheduler.awaitCompletion(workflow, 10));
+            Instant now = Instant.now();
+            assertFalse(persistenceService.recordResult(new TaskExecutionResult(workflow, task, 1, 1,
+                    ExecutionOutcome.SUCCEEDED, Map.of("output", "late"), FailureCategory.NONE, null, now, now, List.of("synthetic://late"))));
+        } finally {
+            ControllableExecutor.releaseHeld.countDown();
+        }
+        scheduler.awaitCompletion(workflow, 5000);
+        assertEquals(TaskStatus.BLOCKED, scheduler.progress(workflow).taskStatuses().get(dependent));
+        assertFalse(ControllableExecutor.executed.contains(dependent));
+        assertEquals(0, scheduler.activeExecutionCount());
+    }
+
+    @Test
+    void restartReconciliationPersistsSafeStopWithoutReplay() {
+        UUID workflow = workflowService.create(new CreateWorkflowRequest("Interrupted", "Restart test", null)).id();
+        UUID task = UUID.randomUUID(), dependent = UUID.randomUUID();
+        planService.register(new ExecutionPlan(workflow, 1, List.of(planTask(task, "Root", TaskType.TESTING),
+                planTask(dependent, "Child", TaskType.DOCUMENTATION)), List.of(new ExecutionPlan.PlanDependency(dependent, task))));
+        persistenceService.startWorkflow(workflow);
+        assertTrue(persistenceService.claim(workflow, task, 1));
+        assertFalse(persistenceService.claim(workflow, dependent, 1));
+        reconciliationService.reconcileInterruptedTasks();
+        var progress = scheduler.progress(workflow);
+        assertEquals("SAFE_STOPPED", progress.workflowStatus());
+        assertEquals(TaskStatus.INVALIDATED, progress.taskStatuses().get(task));
+        assertEquals(TaskStatus.BLOCKED, progress.taskStatuses().get(dependent));
+        assertFalse(scheduler.start(workflow));
+    }
+
+    @Test
+    void mediumRiskAndApprovalRequiredTasksFailClosed() throws Exception {
+        for (boolean approval : List.of(false, true)) {
+            UUID workflow = workflowService.create(new CreateWorkflowRequest("Policy", "Policy test", null)).id();
+            UUID task = UUID.randomUUID();
+            planService.register(new ExecutionPlan(workflow, 1, List.of(new ExecutionPlan.PlanTask(task, "Restricted",
+                    "Restricted task", TaskType.TESTING, approval ? RiskLevel.LOW : RiskLevel.MEDIUM, approval, 0)), List.of()));
+            assertTrue(scheduler.start(workflow));
+            scheduler.awaitCompletion(workflow, 5000);
+            assertEquals("SAFE_STOPPED", scheduler.progress(workflow).workflowStatus());
+            assertEquals(TaskStatus.BLOCKED, scheduler.progress(workflow).taskStatuses().get(task));
+            assertFalse(ControllableExecutor.executed.contains(task));
+        }
+        assertEquals(0, scheduler.activeExecutionCount());
     }
 
     private static ExecutionPlan diamondPlan(UUID workflowId, UUID a, UUID b, UUID c, UUID d, UUID e) {
@@ -252,6 +349,9 @@ class ParallelTaskSchedulerIntegrationTests {
         static volatile CountDownLatch parallelBarrier;
         static volatile UUID parallelTaskOne;
         static volatile UUID parallelTaskTwo;
+        static volatile Set<UUID> holdTasks = Set.of();
+        static volatile CountDownLatch heldEntered;
+        static volatile CountDownLatch releaseHeld;
         static final AtomicInteger activeExecutions = new AtomicInteger();
         static final AtomicInteger maximumActiveExecutions = new AtomicInteger();
 
@@ -263,6 +363,9 @@ class ParallelTaskSchedulerIntegrationTests {
             parallelBarrier = null;
             parallelTaskOne = null;
             parallelTaskTwo = null;
+            holdTasks = Set.of();
+            heldEntered = null;
+            releaseHeld = null;
             activeExecutions.set(0);
             maximumActiveExecutions.set(0);
         }
@@ -278,11 +381,20 @@ class ParallelTaskSchedulerIntegrationTests {
             maximumActiveExecutions.accumulateAndGet(active, Math::max);
             try {
                 executionOrder.add(request.taskId());
+                if (holdTasks.contains(request.taskId())) {
+                    heldEntered.countDown();
+                    try {
+                        if (!releaseHeld.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Test hold timed out");
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("Test interrupted", e);
+                    }
+                }
                 if (parallelBarrier != null
                         && (request.taskId().equals(parallelTaskOne) || request.taskId().equals(parallelTaskTwo))) {
                     parallelBarrier.countDown();
                     try {
-                        parallelBarrier.await(5, TimeUnit.SECONDS);
+                        if (!parallelBarrier.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Parallel branches did not overlap");
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
                     }

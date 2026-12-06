@@ -27,6 +27,8 @@ class GateEvaluatorTests {
                 0, 0, true, RiskLevel.LOW).allowed());
         assertFalse(gates.evaluate(WorkflowStatus.RUNNING, TaskStatus.READY, true,
                 0, 0, false, RiskLevel.HIGH).allowed());
+        assertFalse(gates.evaluate(WorkflowStatus.RUNNING, TaskStatus.READY, true,
+                0, 0, false, RiskLevel.MEDIUM).allowed());
         assertTrue(gates.evaluate(WorkflowStatus.RUNNING, TaskStatus.READY, true,
                 0, 0, false, RiskLevel.LOW).allowed());
     }

@@ -4,7 +4,7 @@
 
 This repository is for a governed Agentic SDLC Engineering Platform. The orchestrator is intended to coordinate requirement understanding, planning, agents, tools, governance, workflow state, approvals, auditability, and controlled software delivery across greenfield, brownfield, and ambiguous scenarios.
 
-The target application must remain separated from the orchestrator. The `url-shortener` directory is reserved for a future example application and is intentionally not implemented in this initial foundation.
+The target application must remain separated from the orchestrator. The `url-shortener` directory is reserved for a future example application and is intentionally not implemented at this milestone.
 
 ## Technology stack
 
@@ -17,7 +17,7 @@ The target application must remain separated from the orchestrator. The `url-sho
 - Spring Boot Actuator
 - H2 (file-based for local workflow persistence and in-memory for tests)
 
-Python, Node.js, Lombok, and unnecessary frameworks are not used in this foundation.
+The current implementation uses Java only.
 
 ## Current implementation status
 
@@ -33,22 +33,24 @@ Implemented:
 - Requirement-preserving workflow creation and workflow/task inspection APIs
 - Centralized REST error responses
 - Unit and integration test sources for lifecycle, persistence, optimistic locking, and REST behavior
+- Immutable dependency graph and bounded, event-driven local synthetic scheduler
+- Entry/exit gates, safe-stop, restart reconciliation and upstream output propagation
 - Architecture and requirements traceability documents
 
 Not implemented or not yet verified:
 
-- Agents and workflow execution engine
+- Real AI agents and code-generation adapters
 - Requirement decomposition and brownfield analysis
 - Distributed dependency scheduling or synchronization beyond the local prototype
 - Human approval and change-control workflows
-- Retry, fallback, rollback, safe-stop, audit, and metrics implementations
+- Execution retries, fallback, rollback, audit, and metrics implementations
 - URL shortener target application
 
 The complete traceability status is in `docs/REQUIREMENTS_TRACEABILITY.md`.
 
-## Initial Maven build
+## Quick start
 
-Java 17 and Maven must be available in the terminal.
+Java 17 and Maven must be available in the terminal. See [local setup and demonstration](docs/SETUP.md) for complete Windows and Linux/macOS instructions.
 
 ```powershell
 mvn -version
@@ -104,4 +106,4 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/task
 
 The existing prototype uses no authentication, exposes only the documented health/info Actuator endpoints, and persists workflow data in a local file-based H2 database. It is suitable for local development only; secrets, production identity, distributed persistence, audit durability, and secure deployment controls are not implemented.
 
-Build commands must be run only with the applicable human approval required for this environment.
+The included synthetic demo is deterministic; prefix the original requirement with `[synthetic-failure]` to make the testing branch fail. The scheduler stops unfinished work, preserves committed successes, and rejects late results. It does not reverse external effects.
