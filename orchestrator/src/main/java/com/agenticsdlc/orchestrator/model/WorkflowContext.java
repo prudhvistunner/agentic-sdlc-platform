@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Check(constraints = "contextVersion > 0 AND planVersion > 0")
+@Check(constraints = "context_version > 0 AND plan_version > 0")
 @Table(name = "workflow_context", indexes = {
         @Index(name = "idx_context_lookup", columnList = "workflowRunId,contextKey,contextVersion"),
         @Index(name = "idx_context_workflow_plan", columnList = "workflowRunId,planVersion")

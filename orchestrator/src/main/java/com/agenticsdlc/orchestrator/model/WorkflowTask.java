@@ -22,7 +22,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Check(constraints = "maxRetries >= 0 AND attemptCount >= 0 AND attemptCount <= maxRetries + 1 AND planVersion > 0")
+@Check(constraints = "max_retries >= 0 AND attempt_count >= 0 AND attempt_count <= max_retries + 1 AND plan_version > 0")
 @Table(name = "workflow_tasks", indexes = {
         @Index(name = "idx_task_workflow_plan", columnList = "workflowRunId,planVersion"),
         @Index(name = "idx_task_active_status", columnList = "workflowRunId,planVersion,status")

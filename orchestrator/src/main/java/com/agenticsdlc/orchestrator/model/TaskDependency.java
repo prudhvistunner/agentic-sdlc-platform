@@ -18,7 +18,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
-@Check(constraints = "planVersion > 0")
+@Check(constraints = "plan_version > 0")
 @Table(name = "task_dependencies", indexes = {
         @Index(name = "idx_dependency_workflow_plan", columnList = "workflowRunId,planVersion"),
         @Index(name = "idx_dependency_task_plan", columnList = "taskId,planVersion")
