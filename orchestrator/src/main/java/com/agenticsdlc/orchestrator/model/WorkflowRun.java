@@ -177,5 +177,18 @@ public class WorkflowRun {
         }
     }
 
+    /** Called only after the service checks failed-plan lineage and operator authorization. */
+    public void retryInvalidPlanning(int expectedPlanVersion) {
+        if (status != WorkflowStatus.FAILED || scenarioType != ScenarioType.GREENFIELD
+                || !"Planning failed: INVALID_RESPONSE".equals(failureReason)
+                || planVersion != expectedPlanVersion || planVersion >= 3) {
+            throw new InvalidStateTransitionException("Workflow is not eligible for planning retry");
+        }
+        planVersion++;
+        status = WorkflowStatus.PLANNING;
+        completedAt = null;
+        failureReason = null;
+    }
+
     public void setFailureReason(String failureReason) { this.failureReason = failureReason; }
 }

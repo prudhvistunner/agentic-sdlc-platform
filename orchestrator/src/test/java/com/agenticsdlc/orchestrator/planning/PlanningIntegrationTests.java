@@ -93,6 +93,40 @@ class PlanningIntegrationTests {
         assertEquals(PlanningAttempt.Status.INTERRUPTED, response.attempts().get(0).status());
         assertNull(response.attempts().get(0).proposal());
     }
+    @Test void invalidPlanningRetryPreservesAnalysisAndFailedAttempt() {
+        UUID id = create(ScenarioType.GREENFIELD);
+        analysis.analyze(id, null);
+        var claim = state.claim(id);
+        state.fail(claim, "INVALID_RESPONSE");
+        var retry = new PlanningState.RetryRequest(claim.request().correlationId(), 1, 1);
+        var reopened = state.retry(id, retry);
+        assertEquals(WorkflowStatus.PLANNING, reopened.workflowStatus());
+        assertEquals(2, reopened.planVersion());
+        assertEquals(PlanningAttempt.Status.FAILED, reopened.attempts().get(0).status());
+        assertThrows(InvalidStateTransitionException.class, () -> state.retry(id, retry));
+        var result = planning.generate(id);
+        assertEquals(WorkflowStatus.AWAITING_APPROVAL, result.workflowStatus());
+        assertEquals(2, result.attempts().size());
+        assertEquals(claim.sourceAnalysisId(), result.attempts().get(1).sourceAnalysisId());
+        assertEquals("PENDING", approvals.review(id).approvalStatus());
+    }
+    @Test void invalidPlanningRetryIsBoundedAndRejectsOtherFailures() {
+        UUID id = create(ScenarioType.GREENFIELD);
+        analysis.analyze(id, null);
+        for (int pv = 1; pv <= 3; pv++) {
+            var claim = state.claim(id);
+            state.fail(claim, "INVALID_RESPONSE");
+            var request = new PlanningState.RetryRequest(claim.request().correlationId(), 1, pv);
+            if (pv < 3) assertEquals(pv + 1, state.retry(id, request).planVersion());
+            else assertThrows(InvalidStateTransitionException.class, () -> state.retry(id, request));
+        }
+        UUID other = create(ScenarioType.GREENFIELD);
+        analysis.analyze(other, null);
+        var claim = state.claim(other);
+        state.fail(claim, "AUTHENTICATION");
+        assertThrows(InvalidStateTransitionException.class, () -> state.retry(other,
+                new PlanningState.RetryRequest(claim.request().correlationId(), 1, 1)));
+    }
     private ApprovalReview prepareApproval() {
         UUID id = create(ScenarioType.GREENFIELD);
         analysis.analyze(id, null);

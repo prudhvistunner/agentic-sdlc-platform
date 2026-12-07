@@ -22,12 +22,12 @@ final class PlanningPrompt {
                 "type":"IMPLEMENTATION","dependsOn":[],"acceptanceCriteria":[1]}]}
                 Produce 5-24 tasks, each id unique, valid types IMPLEMENTATION, TESTING, SECURITY_VALIDATION,
                 DOCUMENTATION, RELEASE_READINESS. Include every type. Exactly one release task; all other tasks must
-                reach it through dependencies. Every implementation must precede testing and security validation.
+                reach it through dependencies. Every implementation task must have at least one TESTING and one SECURITY_VALIDATION descendant, transitively.
                 Every test/security task must follow implementation. Include independent branches when safe.
                 Use dependsOn for prerequisite task ids, never cyclic or nonexistent ids. Number acceptance criteria
                 by 1-based position in input. TESTING tasks must collectively cover every criterion. Include actual
                 performance tests for specified targets, not fabricated results. Keep each task description <=800 characters,
-                lists concise, and design feasible. Do not add risk/approval fields; server owns those decisions.
+                lists concise, and design feasible. Each components/apis/dataFlows/risks list must contain 1-15 unique nonblank strings, each <=400 characters. Decisions: 1-10, each with unique title <=150 characters, choice and rationale <=600, and 1-5 unique alternatives <=300 characters. Architecture <=2000 characters. Task names <=150 characters. Do not add risk/approval fields; server owns those decisions.
                 Input JSON:
                 """ + input + (snapshot == null ? "" : "\nFor BROWNFIELD, add exactly one extra top-level key sourceFindings, a list of objects "
                 + "{\"path\":\"relative source path\",\"evidence\":\"exact contiguous source excerpt\",\"finding\":\"observed responsibility, API or data flow and change impact\"}. "
