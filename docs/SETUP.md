@@ -1,6 +1,6 @@
 # Local setup and demonstration
 
-Task execution remains synthetic; opt-in requirement analysis uses the real AI provider. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only and unauthenticated.
+The dependency scheduler remains synthetic. Opt-in AI analysis, planning and approved batch source generation use the real AI provider. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only; approval and generation endpoints require a local operator token.
 
 ## Build and run
 
@@ -44,7 +44,7 @@ curl -fsS "$base/$id/execution/progress"
 
 Repeat progress inspection until terminal. A successful run ends in COMPLETED with five SUCCEEDED tasks. To demonstrate failure, create a fresh workflow with originalRequirement starting with `[synthetic-failure]`, then repeat the demo. The TESTING task fails and unfinished tasks are blocked or invalidated. The join cannot succeed. Cancel an active workflow with POST `/api/v1/workflows/{id}/execution/cancel`; already-dispatched work can finish but its late result is not accepted.
 
-The demo does not generate a URL shortener or invoke AI. Real requirement analysis is available separately; actual engineering task execution and the three complete scenarios are not yet available. Do not expose the orchestrator to the internet; authentication, tenant isolation, execution sandboxing and resource budgets must be implemented before external access.
+The demo does not generate a URL shortener or invoke AI. Real requirement analysis is available separately; approved source artifact generation is available separately; real dependency-driven task execution and the three complete scenarios are not yet available. Do not expose the orchestrator to the internet; authentication, tenant isolation, execution sandboxing and resource budgets must be implemented before external access.
 
 ## Optional Copilot CLI connectivity check
 
@@ -232,3 +232,32 @@ Invoke-RestMethod -Method Post -Uri "$base/$id/approval" -Headers $headers -Cont
 ```
 
 Expected `approvalStatus=APPROVED`, `workflowStatus=AWAITING_APPROVAL`, `executionEnabled=false`. Use REJECT with a rationale on a separate plan to test rejection. Missing token is 401, disabled/unconfigured token is 503, stale/duplicate approval or changed selected source is 409 (unreadable/invalid source selection can return 400). The plan stays blocked from execution. Do not clear H2 files or repeat an accepted decision.
+
+## Approved source artifact generation (Phase 7A)
+
+Use a previously reviewed and APPROVED greenfield or clarified greenfield plan. The local operator token is required for generation and download. Windows PowerShell from the repository root (first terminal):
+
+```powershell
+$env:AGENTIC_AI_EXECUTABLE = "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe"
+$env:AGENTIC_AI_ENABLED = "true"
+$env:AGENTIC_AI_TIMEOUT = "300s"
+$env:AGENTIC_AI_MAXPROMPTBYTES = "12000"
+$env:AGENTIC_GOVERNANCE_TOKEN = [guid]::NewGuid().ToString("N") + [guid]::NewGuid().ToString("N")
+# Transfer the new token privately to the second terminal; do not paste it into logs or chat.
+mvn -pl orchestrator spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.lang.Process.allowAmbiguousCommands=false"
+```
+
+Second terminal:
+
+```powershell
+$base = 'http://127.0.0.1:8080/api/v1/workflows'
+$id = Read-Host 'Approved workflow ID'
+$secret = Read-Host 'Local operator token' -AsSecureString
+$headers = @{ 'X-Operator-Token' = [System.Net.NetworkCredential]::new('', $secret).Password }
+$g = Invoke-RestMethod -Method Post -Uri "$base/$id/generation" -Headers $headers -TimeoutSec 360
+$g | ConvertTo-Json -Depth 20
+$out = Join-Path $env:USERPROFILE "generated-$id.zip"
+Invoke-WebRequest -UseBasicParsing -Uri "$base/$id/generation/archive" -Headers $headers -OutFile $out
+```
+
+Expected generation state: GENERATED; workflow state: VALIDATING. The file list and SHA-256 hashes are derived by the server; buildVerified and releaseAuthorized remain false. Use an empty review directory outside the repository for extraction. Do not build or run generated source until its POM, configuration, code, and tests are reviewed. Treat generated Maven scripts and Java source as untrusted executable input, regardless of path validation. No automatic build execution, deployment, or publish is performed. On failure inspect the authenticated GET `/generation`; do not repeat POST against a failed plan. Use a fresh workflow for a subsequent attempt. Existing approval decisions are persisted, so a token rotation does not require re-approval. The existing synthetic cancellation endpoint is restricted to synthetic workflows. A restart safe-stops interrupted generation without replay; persisted generated artifacts awaiting validation survive restart. The CLI call is synchronous and can consume AI credits.

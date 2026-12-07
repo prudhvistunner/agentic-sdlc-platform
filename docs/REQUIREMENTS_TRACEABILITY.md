@@ -32,7 +32,7 @@ Status meanings:
 | MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
 | DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
 | AI-001 | AI transport | IMPLEMENTED_NOT_VERIFIED | Provider abstraction, restricted CLI adapter, fixed opt-in smoke test and offline subprocess tests. Live Copilot CLI connectivity from Java was verified for Phase 4.1. |
-| GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
+| GEN-001 | Code, API and schema generation | PARTIAL_IMPLEMENTED | Phase 7A produces bounded source artifacts from an approved plan; live generated code and build require validation. |
 | TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Existing and new regression test sources; rerun Maven after applying replacement files. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
 | SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
@@ -61,8 +61,12 @@ Phase 5A live evidence supplied by the developer: a clarified requirement versio
 | Version-bound change control | attempt ID, requirement/plan versions and fingerprint; workflow lock; stale and duplicate rejection | Implemented |
 | Brownfield source drift | selected source hash comparison on approval and admission | Implemented for selected files |
 | Audit lineage | operator role, decision, timestamp, rationale, proposal identity | Implemented for approval decisions; not a full audit subsystem |
-| Runtime policy enforcement | `requireApproved` admission hook; execution disabled; synthetic bypass blocked | Partial; real executor not integrated |
+| Runtime policy enforcement | `requireApproved` admission hook used for source artifact generation; synthetic bypass blocked | Partial; real per-task executor not integrated |
 | Independent release approval | permission flag only | Pending |
 | Dynamic replanning | changed source rejected | Pending automatic replanning |
 
 Runtime verification used a deterministic AI subprocess fixture and Spring Boot/H2, not an authenticated Copilot run. The complete Maven suite requires local execution.
+
+Phase 5B and Phase 6 live evidence: selected Java files were fingerprinted and quoted in the brownfield plan; the live 17-task plan received an explicit version-bound APPROVE decision. Local Maven verification completed with 81 tests, zero failures/errors/skips after isolating brownfield environment properties in the planning tests. No real source execution was claimed.
+
+Phase 7A: production compilation with Java 17 compatibility and local Spring Boot/H2 fixture checks exercised operator authentication, unapproved generation rejection, approved artifact generation, duplicate generation rejection, authenticated ZIP download, synthetic execution rejection, persistence across restart and synthetic cancellation rejection. The fixture output is deliberately not runnable; these checks validate the transport and governance, not the target application. Four new regression methods are included (85 tests expected, not verified). Authenticated Copilot generation and review/build of the actual target remain outstanding. The batch generation path is not real DAG execution and does not provide independent release authorization or complete greenfield/brownfield/ambiguous scenarios.

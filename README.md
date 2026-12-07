@@ -106,7 +106,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}"
 Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/tasks"
 ```
 
-The existing prototype uses no authentication, exposes only the documented health/info Actuator endpoints, and persists workflow data in a local file-based H2 database. It is suitable for local development only; secrets, production identity, distributed persistence, audit durability, and secure deployment controls are not implemented.
+Most read/analysis endpoints are local and unauthenticated; approval and artifact generation/download require an operator token. The prototype exposes only the documented health/info Actuator endpoints, and persists workflow data in a local file-based H2 database. It is suitable for local development only; secrets, production identity, distributed persistence, audit durability, and secure deployment controls are not implemented.
 
 The included synthetic demo is deterministic; prefix the original requirement with `[synthetic-failure]` to make the testing branch fail. The scheduler stops unfinished work, preserves committed successes, and rejects late results. It does not reverse external effects.
 
@@ -121,7 +121,7 @@ Enable the authenticated local AI provider and submit a new workflow. See [SETUP
 
 ## AI architecture and task proposal (Phase 5A)
 
-After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{id}/planning/generate` to generate a structured architecture, decisions, API and data-flow proposal, and dependency-linked engineering tasks. Read the stored proposal using `GET /api/v1/workflows/{id}/planning`. The validated proposal moves the workflow to AWAITING_APPROVAL without registering or executing tasks. See [local setup](docs/SETUP.md#generate-an-architecture-and-task-proposal-phase-5a). Phase 5B adds operator-selected brownfield source inspection; actual approvals, code generation and execution are not included yet.
+After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{id}/planning/generate` to generate a structured architecture, decisions, API and data-flow proposal, and dependency-linked engineering tasks. Read the stored proposal using `GET /api/v1/workflows/{id}/planning`. The validated proposal moves the workflow to AWAITING_APPROVAL without registering or executing tasks. See [local setup](docs/SETUP.md#generate-an-architecture-and-task-proposal-phase-5a). Phase 5B adds operator-selected brownfield source inspection, Phase 6 adds approval, and Phase 7A adds bounded source artifact generation.
 
 ## Brownfield source reasoning (Phase 5B)
 
@@ -131,4 +131,10 @@ For an explicit BROWNFIELD workflow, configure a trusted local source root and s
 
 `GET /api/v1/workflows/{id}/approval` reviews the current proposal identity and effective permission policy. `POST` records an explicit APPROVE or REJECT decision tied to its exact requirement/plan versions, planning attempt and SHA-256 fingerprint. Both require `X-Operator-Token` with a separately configured `AGENTIC_GOVERNANCE_TOKEN` (32–256 characters). Use a random token, keep it out of Git, logs and AI prompts; do not expose the local server publicly.
 
-All tasks require the plan-level authorization; release readiness is marked for a separate future approval. An approved plan stays `AWAITING_APPROVAL` with `approvalStatus=APPROVED` and `executionEnabled=false` until the real executor is implemented. Rejection transitions to `REJECTED`. Synthetic execution remains forbidden for AI-planned workflows. Brownfield approval rechecks the selected file fingerprints. See [setup](docs/SETUP.md) for commands.
+All tasks require the plan-level authorization; release readiness is marked for a separate future approval. An approved plan stays `AWAITING_APPROVAL` with `approvalStatus=APPROVED` and `executionEnabled=false` until a separate authorized generation request is made. The `executionEnabled` field describes the scheduler, which still does not run AI tasks. Rejection transitions to `REJECTED`. Synthetic execution remains forbidden for AI-planned workflows. Brownfield approval rechecks the selected file fingerprints. See [setup](docs/SETUP.md) for commands.
+
+## Phase 7A: approved source artifact generation
+
+After explicit plan approval, call `POST /api/v1/workflows/{id}/generation` with the operator header. The batch generation agent uses the persisted requirement and plan to produce a bounded, complete Maven project proposal (production code, test code and documentation). The server checks the file format/path policy, stores the exact text and returns file SHA-256 identities. `GET /generation` reports history; `GET /generation/archive` returns the generated ZIP. All three endpoints require the operator token. See [setup](docs/SETUP.md#approved-source-artifact-generation-phase-7a).
+
+This is generation, not autonomous execution of the dependency graph. No model-produced source, build script or Maven plugin is executed automatically. A generated artifact moves the workflow to VALIDATING, with buildVerified and releaseAuthorized false. Review generated code and build configuration before executing it in an isolated environment. Brownfield modification, task-by-task execution, build validation, independent release approval, and full scenarios remain pending.

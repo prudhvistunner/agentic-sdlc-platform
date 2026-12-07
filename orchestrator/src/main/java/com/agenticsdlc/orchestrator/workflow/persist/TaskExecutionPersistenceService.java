@@ -21,6 +21,8 @@ public class TaskExecutionPersistenceService {
     private final TaskDependencyRepository dependencyRepository;
     private final TaskLifecycleService taskLifecycle;
     private final WorkflowLifecycleService workflowLifecycle;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     private final EntryGateEvaluator entryGate = new EntryGateEvaluator();
     private final ExitGateEvaluator exitGate = new ExitGateEvaluator();
 
@@ -136,7 +138,11 @@ public class TaskExecutionPersistenceService {
 
     @Transactional
     public void cancelWorkflow(UUID workflowId) {
-        stopInternal(lockedWorkflow(workflowId), "Cancelled by user");
+        WorkflowRun workflow = lockedWorkflow(workflowId);
+        if (entityManager.createQuery("select count(a) from RequirementAnalysisAttempt a where a.workflowId = :id", Long.class)
+                .setParameter("id", workflowId).getSingleResult() > 0)
+            throw new com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException("Synthetic cancellation is not allowed for an AI workflow");
+        stopInternal(workflow, "Cancelled by user");
     }
 
     private void stopInternal(WorkflowRun workflow, String reason) {

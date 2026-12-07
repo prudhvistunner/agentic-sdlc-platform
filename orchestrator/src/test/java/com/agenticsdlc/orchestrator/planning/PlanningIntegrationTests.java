@@ -2,6 +2,7 @@ package com.agenticsdlc.orchestrator.planning;
 
 import com.agenticsdlc.orchestrator.ai.*;
 import com.agenticsdlc.orchestrator.governance.*;
+import com.agenticsdlc.orchestrator.generation.*;
 import com.agenticsdlc.orchestrator.analysis.RequirementAnalysisService;
 import com.agenticsdlc.orchestrator.dto.CreateWorkflowRequest;
 import com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException;
@@ -19,14 +20,9 @@ import java.time.Duration;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = {
-    "agentic.ai.enabled=true",
-    "agentic.ai.smoke-test=false",
-    "agentic.brownfield.root=",
-    "agentic.brownfield.files=",
-    "spring.datasource.url=jdbc:h2:mem:planning-test;DB_CLOSE_DELAY=-1",
-    "spring.jpa.hibernate.ddl-auto=create-drop"
-})
+@SpringBootTest(properties={"agentic.ai.enabled=true","agentic.ai.smoke-test=false",
+    "agentic.brownfield.root=","agentic.brownfield.files=",
+    "spring.datasource.url=jdbc:h2:mem:planning-test;DB_CLOSE_DELAY=-1","spring.jpa.hibernate.ddl-auto=create-drop"})
 @ActiveProfiles("test")
 @Import(PlanningIntegrationTests.Fixture.class)
 class PlanningIntegrationTests {
@@ -38,6 +34,8 @@ class PlanningIntegrationTests {
     @Autowired WorkflowContextRepository contexts;
     @Autowired WorkflowTaskRepository tasks;
     @Autowired PlanApprovalService approvals;
+    @Autowired GenerationService generation;
+    @Autowired GenerationState generationState;
     @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
 
     @TestConfiguration(proxyBeanMethods=false)
@@ -51,6 +49,12 @@ class PlanningIntegrationTests {
                     "acceptanceCriteria":["Create links"],"risks":[],"clarificationQuestions":[]}
                     """;
                 if (request.prompt().contains("Produce a concrete architecture")) response = PlanJsonTests.VALID;
+                if (request.prompt().contains("Generate an independent runnable")) response = """
+                    {"files":[{"path":"pom.xml","content":"<project/>"},
+                    {"path":"README.md","content":"Fixture only"},
+                    {"path":"src/main/java/demo/App.java","content":"package demo; class App {}"},
+                    {"path":"src/test/java/demo/AppTest.java","content":"package demo; class AppTest {}"}],"limitations":["Not built"]}
+                    """;
                 return new AiResponse(request.correlationId(), "test-fixture", response, Duration.ofMillis(10), 0);
             };
         }
@@ -130,5 +134,22 @@ class PlanningIntegrationTests {
         assertEquals("REJECTED", result.approvalStatus());
         assertThrows(InvalidStateTransitionException.class, () -> transaction.execute(s -> approvals.requireApproved(review.workflowId())));
         assertThrows(InvalidStateTransitionException.class, () -> approvals.decide(review.workflowId(), decision(review, PlanApproval.Decision.APPROVE, review.fingerprint())));
+    }
+    @Test void generatedArchiveRequiresApprovedPlanAndDoesNotClaimBuildSuccess() {
+        var review=prepareApproval();
+        UUID id=review.workflowId();
+        assertThrows(InvalidStateTransitionException.class,()->generation.generate(id));
+        approvals.decide(id,decision(review,PlanApproval.Decision.APPROVE,review.fingerprint()));
+        var result=generation.generate(id);
+        assertEquals(WorkflowStatus.VALIDATING,result.workflowStatus());
+        var attempt=result.attempts().get(0);
+        assertEquals(GenerationAttempt.Status.GENERATED,attempt.status());
+        assertEquals(review.planningAttemptId(),attempt.planningAttemptId());
+        assertEquals(4,attempt.files().size());
+        assertFalse(attempt.buildVerified());
+        assertFalse(attempt.releaseAuthorized());
+        assertTrue(generationState.archive(id).length>0);
+        assertEquals(result,generationState.get(id));
+        assertThrows(InvalidStateTransitionException.class,()->generation.generate(id));
     }
 }
