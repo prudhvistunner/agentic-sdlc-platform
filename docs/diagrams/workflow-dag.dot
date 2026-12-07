@@ -1,0 +1,13 @@
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad=.15,nodesep=.28,ranksep=.32,fontname="DejaVu Sans",fontsize=15,labelloc=t,label="Executed verification DAG | 7 Dec 2026"];
+ node [shape=box,style="rounded,filled",fillcolor="#E3F3ED",color="#367D65",fontname="DejaVu Sans",fontsize=11,margin=".14,.1"];
+ edge [color="#52677A",arrowsize=.65];
+ b [label="Reviewed build\n35 tests passed",fillcolor="#EFF5FA",color="#7890A8"];
+ i [label="Artifact integrity\n36 files verified"];
+ s [label="Security probe\n5 / 5 tests passed"];
+ d [label="README structural check\nPassed"];
+ p [label="Performance evidence\nRe-parsed; passed"];
+ j [label="Synchronization gate\nAll predecessors passed"];
+ h [label="Human prototype handoff\nApproved; full release blocked",fillcolor="#FFF2D9",color="#B98C35"];
+ b -> i; i -> {s d p}; {s d p} -> j; j -> h;
+}

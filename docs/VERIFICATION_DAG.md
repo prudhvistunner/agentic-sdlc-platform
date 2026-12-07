@@ -1,5 +1,7 @@
 # Executable verification DAG (Phase 9A)
 
+> **Delivery update — 7 December 2026:** The live Windows verification run passed all five nodes (39.602 s), including the five-test independent Maven security suite with zero failures/errors/skips. The parallel branches overlapped and join followed their completion. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 This is a bounded, executable verification subgraph for the existing reviewed URL-shortener build, not the AI-generated implementation DAG. It uses persisted source bytes and does not edit the checked-out target or deploy it.
 
 1. `ARTIFACT_INTEGRITY` recomputes the manifest SHA-256 from the stored reviewed build snapshot. A mismatch blocks all subsequent nodes.

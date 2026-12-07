@@ -1,5 +1,34 @@
 # Local setup and demonstration
 
+**Delivery update — 7 December 2026.** Start with the independent target and fresh-clone checks below; the phase-specific commands afterward document optional live orchestration. Use newly created workflow IDs, not the original evidence IDs. The original H2 state is intentionally not distributed.
+
+## Fresh clone and validated target (Windows PowerShell)
+
+```powershell
+git clone --branch feature/project-foundation https://github.com/prudhvistunner/agentic-sdlc-platform.git
+cd agentic-sdlc-platform
+java -version
+mvn -version
+mvn -pl orchestrator clean verify
+Push-Location url-shortener
+mvn clean verify "-Dapp.security.username=admin" "-Dapp.security.password=test-password"
+Pop-Location
+```
+
+Java 17 and Maven 3.9.x are recommended. Maven may download dependencies. The orchestrator defaults to loopback port 8080, target to 8081. The root build does not include the separate target. In a second terminal (target directory), set credentials without logging them:
+
+```powershell
+cd url-shortener
+$env:APP_SECURITY_USERNAME = "admin"
+$secret = Read-Host "Choose local password" -AsSecureString
+$env:APP_SECURITY_PASSWORD = [System.Net.NetworkCredential]::new("", $secret).Password
+mvn spring-boot:run
+```
+
+In a third terminal, run `Invoke-RestMethod http://127.0.0.1:8081/actuator/health`, then use `curl.exe -u admin` (prompts for password) with the API examples in the target README. To repeat the local load test, stop target, set a fresh H2 URL using `$env:SPRING_DATASOURCE_URL = "jdbc:h2:file:./data/perf-" + [guid]::NewGuid().ToString("N")`, start with `mvn spring-boot:run "-Dspring-boot.run.profiles=seed"`, wait for the 100,000-row seed completion, and run `java -cp "target/test-classes;target/classes" com.example.shortener.LoadGenerator http://localhost:8081 target/seed-codes.txt 100 60` from another target-directory terminal after test compilation. Do not reseed an existing database. See [observed results](DELIVERY_EVIDENCE.md).
+
+**Security:** Do not expose either local listener, share operator tokens, commit runtime state, or run unreviewed generated code. The target runs without Copilot; live AI operations require a separately installed and authenticated Copilot CLI.
+
 The dependency scheduler remains synthetic. Opt-in AI analysis, planning and approved batch source generation use the real AI provider. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only; approval and generation endpoints require a local operator token.
 
 ## Build and run
@@ -276,3 +305,26 @@ $env:AGENTIC_VALIDATION_TIMEOUT_SECONDS = '600'
 ```
 
 Keep the existing AI and operator-token configuration. Use a fresh token on restart. Start the orchestrator using the Windows JVM argument configuration in the earlier setup instructions. In a second terminal, use the operator headers and the workflow ID of the existing generated artifact. GET `/api/v1/workflows/{id}/validation/review` returns original and reviewed fingerprints and changed paths. POST `/api/v1/workflows/{id}/validation` with `generationId`, `reviewedFingerprint` and `reviewedForExecution: true` explicitly approves execution of that exact snapshot. GET `/api/v1/workflows/{id}/validation` returns persistent history including actual process exit status, Surefire counts and a bounded output tail. Build uses a fresh temp directory, separate Maven settings, and an isolated repository by default; first-time Maven dependency resolution requires access to Maven Central. Retain the returned workspace for troubleshooting; remove it manually when no longer needed. Never share logs containing private values. The generated target is a separate Maven project, not a root aggregator module.
+
+
+## Later-stage orchestration (delivery snapshot)
+
+For actual AI calls use `AGENTIC_AI_TIMEOUT=300s` and `AGENTIC_AI_MAXPROMPTBYTES=12000` in the orchestrator process environment, and the absolute installed CLI path. Configure `AGENTIC_GOVERNANCE_TOKEN` before server startup. In the API terminal transfer it privately: `$secret = Read-Host 'Enter operator token' -AsSecureString`; `$headers = @{'X-Operator-Token'=[System.Net.NetworkCredential]::new('', $secret).Password.Trim()}`. Do not print or share the token. The AI provider and validation processes are bounded local processes, not OS sandboxes.
+
+The following paths are relative to `$base/$id` (base = `http://127.0.0.1:8080/api/v1/workflows`). Use actual returned IDs and fingerprints.
+
+| Action | Route and request |
+|---|---|
+| Plan retry | POST `/planning/retry` with failed `planningAttemptId`, `requirementVersion`, `planVersion`; then POST `/planning/generate` once. [Retry rules](PLANNING_RETRY.md). |
+| Brownfield source drift | POST `/planning/source-replan` with current `planningAttemptId`, `requirementVersion`, `planVersion`, `rationale`; then generate and review the new plan. [Procedure](SOURCE_REPLANNING.md). |
+| Task-draft start | POST `/task-drafts` with approved `planningAttemptId`, `requirementVersion`, `planVersion`, `fingerprint`, `authorizeDrafting=true`. |
+| Task advance | POST `/task-drafts/advance` with `runId` and `taskId` matching `nextTaskId`; inspect each response, stop on safe-stop/failure. |
+| Finalize candidate | POST `/task-drafts/finalize` with `runId`, `acceptUnvalidatedCandidate=true`; only when non-release drafts are complete. Export `/generation/archive`; review separately before executing. |
+| Performance evidence | POST `/evidence/performance` with `buildId`, `reviewedFingerprint`, `seededLinks`, `scheduledRps`, `scheduledSeconds`, actual six-line `transcript`, `operatorAttests=true`. |
+| Verification | POST `/verification` with `buildId`, `reviewedFingerprint`, `authorizeProbeExecution=true`; use timeout 660s if configured deadline 600s. Harness is specific to reviewed target. |
+| Handoff review | GET `/handoff/review?verificationId=<actual ID>`. |
+| Handoff approval | POST `/handoff` with `buildId`, `verificationId`, `fingerprint`, `reviewDigest`, `decision`, `rationale`, `acceptPrototypeLimitations=true` only if accepted. |
+| Handoff archive | GET `/handoff/archive?verificationId=<actual ID>` after approval. |
+| Consolidated report | GET `/evidence`; inspect `events`, `builds`, `performanceEvidence`, `verificationRuns`, `prototypeHandoffDecisions`, `taskDraftRuns`, `metrics`. |
+
+See [task drafting](TASK_DRAFT_EXECUTION.md), [verification](VERIFICATION_DAG.md), [handoff](PROTOTYPE_HANDOFF.md) and [evidence](WORKFLOW_EVIDENCE.md) for exact scope, constraints and response behavior. The reviewed target is already runnable without recreating an AI-generated candidate. A new AI generation may have different paths and content; never force-match its manifest to the bundled target. Extract it into a dedicated review folder and configure that folder for validation; do not overwrite the approved target. The original verification probe is not generic to every generated project.

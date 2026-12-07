@@ -1,5 +1,7 @@
 # Governed brownfield source re-planning
 
+> **Delivery update — 7 December 2026:** Live brownfield replanning passed: one changed source hash, V1 to V2, 11 to 13 tasks, 36.999 s, fresh approval PENDING. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 ## Scope
 
 A selected source change before execution invalidates admission under a previously generated proposal. `POST /api/v1/workflows/{id}/planning/source-replan` requires the local operator token, the active planning attempt ID, current requirement/plan versions and an explicit rationale. It only admits a brownfield workflow at `AWAITING_APPROVAL` with no registered tasks or generation attempt. Source hashes must actually differ. Revisions are bounded to plan versions 1–3. The database lock serializes admission and approval changes. Old proposals, source snapshots, decisions and approvals are retained; only the new active version can be approved or admitted. No live deployment, rollback, running-task cancellation or requirement mutation occurs.

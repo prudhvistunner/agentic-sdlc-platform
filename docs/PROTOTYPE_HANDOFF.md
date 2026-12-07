@@ -1,5 +1,7 @@
 # Governed local prototype handoff
 
+> **Delivery update — 7 December 2026:** Live approval succeeded; the exact reviewed ZIP was downloaded (31,120 bytes). The decision and fingerprint persisted, with prototype handoff true and full release false. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 This stage permits an explicit local operator decision about exporting the exact reviewed source snapshot. It does not deploy software, authorize production release, complete the SDLC workflow or retroactively mark the AI implementation tasks as executed. The workflow remains VALIDATING and full releaseAuthorized remains false.
 
 ## Admission and artifact lineage

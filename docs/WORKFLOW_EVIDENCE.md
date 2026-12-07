@@ -1,5 +1,7 @@
 # Workflow execution evidence
 
+> **Delivery update — 7 December 2026:** Actual local build and mixed-load evidence were persisted. The report also includes verification runs, handoff decisions and task draft runs. See dated results; the earlier fixture checks below remain historical. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 The authenticated evidence API assembles the persisted requirement analysis, architecture planning, human approval, source generation and Maven validation attempts. It does not initiate execution or change workflow state. All timestamps and machine stage statuses are read from database records. No synthetic task events are included.
 
 ## API

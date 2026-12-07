@@ -1,5 +1,7 @@
 # Generated URL shortener — independent source review
 
+> **Delivery update — 7 December 2026:** The reviewed target subsequently passed 35 Maven tests and the separate five-test probe. All 36 submitted target file hashes were checked against the approved handoff manifest. The target README is preserved as part of that exact artifact. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 ## Provenance
 
 The original 36 files (64,088 UTF-8 bytes) were recovered from the H2 generation record `6b5f204c-b873-418d-9a64-5c661eba8d44`; all 36 SHA-256 hashes matched the live generation manifest. The original DB and generated record are not modified by this replacement package. The supplied target is a reviewed revision, not the original generated output.

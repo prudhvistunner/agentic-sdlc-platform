@@ -1,0 +1,20 @@
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad=.15,nodesep=.35,ranksep=.40,fontname="DejaVu Sans",fontsize=16,labelloc=t,label="Agentic SDLC platform | logical architecture",splines=polyline];
+ node [shape=box,style="rounded,filled",fillcolor="#EFF5FA",color="#7890A8",fontname="DejaVu Sans",fontsize=11,margin=".16,.10"];
+ edge [color="#52677A",fontname="DejaVu Sans",fontsize=9,arrowsize=.65];
+ op [label="Local operator / reviewer\nREST client and explicit decisions",fillcolor="#E3F3ED",color="#367D65"];
+
+ api [label="Orchestrator :8080 | Workflow REST API\nLifecycle / operator-token gates"];
+ plan [label="Understand + plan\nClarifications, architecture, DAG, source hashes"];
+ approval [label="Version-bound human approval",fillcolor="#FFF2D9",color="#B98C35"];
+ generation [label="Generate source artifacts\nBatch or dependency-ordered task drafting"];
+ verify [label="Reviewed Maven build + verification DAG\nIntegrity → concurrent checks → join"];
+ handoff [label="Separate local prototype handoff\nApproved reviewed ZIP; no deployment",fillcolor="#FFF2D9",color="#B98C35"];
+ api -> plan -> approval -> generation -> verify -> handoff;
+ source [label="Selected brownfield\nJava source snapshot",fillcolor="#F5F5F5"];
+ cli [label="GitHub Copilot CLI\nRestricted process adapter",fillcolor="#E3F3ED",color="#367D65"];
+ db [shape=cylinder,label="H2 workflow database\nVersions, attempts, decisions,\nsource bytes, evidence",fillcolor="#E6EEF7"];
+ target [label="Separate URL shortener\nSpring Boot • localhost:8081\nREST, security, cache, H2",fillcolor="#E3F3ED",color="#367D65"];
+ op -> api; source -> plan [label="selected files"]; plan -> cli [dir=both,label="prompt / JSON",constraint=false]; generation -> cli [dir=both,style=dashed,constraint=false]; approval -> db [dir=both,style=dashed,constraint=false,label="persist / read"]; verify -> target [dir=both,constraint=false,label="isolated copy / test"];
+ {rank=same; source; plan; cli} {rank=same; approval; db} {rank=same; verify; target}
+}

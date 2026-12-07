@@ -1,5 +1,7 @@
 # Task-scoped source drafting
 
+> **Delivery update — 7 December 2026:** Actual greenfield T1 drafted three files in 9.221 s and persisted fingerprints; T2 is READY. This does not establish full task execution or independent verification of the candidate. See [delivery evidence](DELIVERY_EVIDENCE.md). The original phase notes below describe implementation and earlier validation.
+
 The optional task-drafts lane consumes an approved **new-project** plan (greenfield or ambiguous) and drafts source one task at a time. The original monolithic generation lane remains available for plans not yet admitted to drafting. Brownfield modifications are not supported by this lane. Existing completed generation/validation/handoff records are not changed.
 
 ## Lifecycle and gates
