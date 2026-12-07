@@ -1,6 +1,6 @@
 # Local setup and demonstration
 
-Workflow execution remains synthetic. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only and unauthenticated.
+Task execution remains synthetic; opt-in requirement analysis uses the real AI provider. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only and unauthenticated.
 
 ## Build and run
 
@@ -44,7 +44,7 @@ curl -fsS "$base/$id/execution/progress"
 
 Repeat progress inspection until terminal. A successful run ends in COMPLETED with five SUCCEEDED tasks. To demonstrate failure, create a fresh workflow with originalRequirement starting with `[synthetic-failure]`, then repeat the demo. The TESTING task fails and unfinished tasks are blocked or invalidated. The join cannot succeed. Cancel an active workflow with POST `/api/v1/workflows/{id}/execution/cancel`; already-dispatched work can finish but its late result is not accepted.
 
-The demo does not generate a URL shortener or invoke AI. Real agent execution and the three engineering scenarios are not yet available. Do not expose the orchestrator to the internet; authentication, tenant isolation, execution sandboxing and resource budgets must be implemented before external access.
+The demo does not generate a URL shortener or invoke AI. Real requirement analysis is available separately; actual engineering task execution and the three complete scenarios are not yet available. Do not expose the orchestrator to the internet; authentication, tenant isolation, execution sandboxing and resource budgets must be implemented before external access.
 
 ## Optional Copilot CLI connectivity check
 
@@ -85,3 +85,62 @@ Optional configuration (Spring Boot environment variable naming removes hyphens)
 | `agentic.ai.smoke-test` | `AGENTIC_AI_SMOKETEST` | false |
 
 Use an absolute executable path and a trusted working directory outside any Git repository. A separate, authenticated `COPILOT_HOME` can isolate CLI configuration; manually disable plugins, hooks and custom MCP servers in that profile. The allowlist limits model tool availability but does not sandbox the executable or prevent all CLI initialization side effects. Prompts passed as process arguments may be visible to local process inspection or retained by the CLI/provider. No secrets should be sent. No real provider calls are made during default Maven tests.
+
+## Real requirement analysis
+
+After the connectivity check, start the server with AI enabled. Each analysis/clarification POST makes one real CLI call; it can take up to the configured timeout and consume Copilot usage. The standard Maven suite uses an offline fixture. Use only authorized, non-sensitive sample requirements.
+
+Windows PowerShell, first terminal (repository root):
+
+```powershell
+$env:AGENTIC_AI_EXECUTABLE = (Get-Command copilot -CommandType Application -ErrorAction Stop).Source
+$env:AGENTIC_AI_ENABLED = 'true'
+mvn -pl orchestrator spring-boot:run
+```
+
+Second terminal:
+
+```powershell
+$base = 'http://127.0.0.1:8080/api/v1/workflows'
+$body = @{name='URL shortener analysis'; originalRequirement='Build a fast, secure, enterprise-ready URL shortener'; scenarioType='AMBIGUOUS'} | ConvertTo-Json
+$w = Invoke-RestMethod -Method Post -Uri $base -ContentType 'application/json' -Body $body
+$uri = "$base/$($w.id)/requirements"
+$a = Invoke-RestMethod -Method Post -Uri "$uri/analyze"
+$a | ConvertTo-Json -Depth 20
+```
+
+If the workflow is AWAITING_CLARIFICATION, answer every question in order. The following collects answers interactively; it does not invent answers:
+
+```powershell
+$questions = @($a.rounds[-1].analysis.clarificationQuestions)
+$answers = @($questions | ForEach-Object { Read-Host $_ })
+$body = @{requirementVersion=$a.requirementVersion; answers=$answers} | ConvertTo-Json
+$a = Invoke-RestMethod -Method Post -Uri "$uri/clarify" -ContentType 'application/json' -Body $body
+$a | ConvertTo-Json -Depth 20
+Invoke-RestMethod -Uri "$uri/analysis" | ConvertTo-Json -Depth 20
+```
+
+Repeat only if the workflow remains AWAITING_CLARIFICATION. At most two clarification submissions are allowed after initial analysis; unresolved material ambiguity after three successful analysis rounds causes SAFE_STOPPED. PLANNING means requirement analysis is finished, not that a plan or URL shortener exists.
+
+Linux/macOS, first terminal:
+
+```bash
+export AGENTIC_AI_EXECUTABLE="$(command -v copilot)"
+export AGENTIC_AI_ENABLED=true
+mvn -pl orchestrator spring-boot:run
+```
+
+Second terminal:
+
+```bash
+base=http://127.0.0.1:8080/api/v1/workflows
+curl -fsS -X POST "$base" -H 'Content-Type: application/json' -d '{"name":"URL shortener analysis","originalRequirement":"Build a fast, secure, enterprise-ready URL shortener","scenarioType":"AMBIGUOUS"}'
+# Copy returned workflow id.
+id=REPLACE_WITH_WORKFLOW_ID
+curl -fsS -X POST "$base/$id/requirements/analyze"
+curl -fsS "$base/$id/requirements/analysis"
+# If clarification is required, replace version and answer array with actual values, one answer per question.
+curl -fsS -X POST "$base/$id/requirements/clarify" -H 'Content-Type: application/json' -d '{"requirementVersion":1,"answers":["REPLACE_WITH_ACTUAL_ANSWER"]}'
+```
+
+Disabled or unavailable providers return a sanitized error. Invalid model JSON is rejected, not silently repaired; failed analysis is terminal in this phase. Inspect the persisted history with GET /requirements/analysis and create a fresh workflow to try again. No automatic retries are implemented. Input plus cumulative clarification history must fit the configured prompt byte budget; oversized requests are rejected before changing state. Analysis POSTs are synchronous; concurrent calls are bounded by the provider. The synthetic execution endpoint is intentionally blocked on AI-analyzed workflows until governed planning is implemented. Do not expose this unauthenticated service publicly.

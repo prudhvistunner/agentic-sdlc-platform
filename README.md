@@ -37,10 +37,11 @@ Implemented:
 - Entry/exit gates, safe-stop, restart reconciliation and upstream output propagation
 - Architecture and requirements traceability documents
 - Optional provider-independent AI transport with a restricted Copilot CLI adapter and opt-in connectivity smoke test
+- Real requirement analysis through the AI provider, strict JSON validation and versioned human clarification history
 
 Not implemented or not yet verified:
 
-- Structured AI response validation, specialized AI agents, and controlled code generation
+- Architecture/planning/implementation agents and controlled code generation
 - Requirement decomposition and brownfield analysis
 - Distributed dependency scheduling or synchronization beyond the local prototype
 - Human approval and change-control workflows
@@ -111,4 +112,8 @@ The included synthetic demo is deterministic; prefix the original requirement wi
 
 ## Optional live AI connectivity check
 
-The AI transport is disabled by default. Follow [SETUP.md](docs/SETUP.md#optional-copilot-cli-connectivity-check) to configure and verify the local Copilot CLI. This is only a fixed connectivity check, not a workflow agent or an unrestricted prompt API. Standard tests use local subprocess fixtures and do not require paid credits.
+The AI transport is disabled by default. Follow [SETUP.md](docs/SETUP.md#optional-copilot-cli-connectivity-check) to configure and verify the local Copilot CLI. The fixed connectivity check is separate from requirement analysis and is not an unrestricted prompt API. Standard tests use local subprocess fixtures and do not require paid credits.
+
+## Real requirement analysis (Phase 4.2)
+
+Enable the authenticated local AI provider and submit a new workflow. See [SETUP.md](docs/SETUP.md#real-requirement-analysis) for Windows and Linux/macOS commands. The requirement agent returns normalized requirements, functional and non-functional requirements, constraints, assumptions, acceptance criteria, risks and clarification questions. Analysis and human answers are persisted per requirement version. Material ambiguities pause the workflow; a validated response with no questions moves it to PLANNING. AI outputs are proposals, not verified requirements or human approvals. This stage does not generate code or execute the plan. Synthetic demos must use separate workflows.

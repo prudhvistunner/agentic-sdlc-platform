@@ -49,6 +49,13 @@ public class ExecutionPlanService {
         if (plan == null) throw new InvalidRequestException("Execution plan is required");
         WorkflowRun workflow = workflowRepository.findWithLockById(plan.workflowId())
                 .orElseThrow(() -> new ResourceNotFoundException("Workflow " + plan.workflowId() + " was not found"));
+        // Real requirement analysis is a separate path until governed AI planning is implemented.
+        if (workflow.getStatus() == WorkflowStatus.ANALYZING || workflow.getStatus() == WorkflowStatus.AWAITING_CLARIFICATION
+                || entityManager.createQuery("select count(a) from RequirementAnalysisAttempt a where a.workflowId = :id", Long.class)
+                    .setParameter("id", workflow.getId()).getSingleResult() > 0) {
+            throw new com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException(
+                    "Synthetic plan registration is not allowed for an AI analysis workflow");
+        }
         if (workflow.getStatus() == WorkflowStatus.RUNNING || workflow.getStatus() == WorkflowStatus.VALIDATING
                 || workflow.getStatus() == WorkflowStatus.ROLLING_BACK) {
             throw new InvalidRequestException("Plan mutation is not allowed while execution is active");

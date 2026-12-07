@@ -10,8 +10,8 @@ Status meanings:
 
 | Capability ID | Capability | Status | Evidence / validation |
 |---|---|---|---|
-| RU-001 | Requirement understanding | PARTIAL_IMPLEMENTED | The workflow creation API preserves and normalizes submitted requirements, but no requirement-analysis agent or ambiguity engine is implemented. |
-| AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
+| RU-001 | Requirement understanding | PARTIAL_IMPLEMENTED | The opt-in AI requirement agent validates structured output and persists normalized requirements; live analysis and semantic acceptance still require validation. |
+| AR-001 | Ambiguity resolution | PARTIAL_IMPLEMENTED | Versioned questions and answers, AWAITING_CLARIFICATION and bounded rounds; complete ambiguous engineering scenario pending. |
 | TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
 | DG-001 | Dependency graph | IMPLEMENTED_NOT_VERIFIED | Immutable Kahn graph with hash-based edge deduplication, immediate and transitive traversal; local graph tests. |
@@ -36,10 +36,12 @@ Status meanings:
 | TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Existing and new regression test sources; rerun Maven after applying replacement files. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
 | SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
-| RISK-001 | Risks, assumptions, limitations and trade-offs | NOT_IMPLEMENTED | No structured risk, assumption, limitation, or trade-off domain is implemented. |
+| RISK-001 | Risks, assumptions, limitations and trade-offs | PARTIAL_IMPLEMENTED | Requirement analysis captures risks and assumptions; architecture trade-offs and final engineering outcome pending. |
 
 ## Validation status
 
 A previous local build had 42 passing tests. That result predates this scheduler hardening and does not validate the new source. Run `mvn clean verify` after applying the changes and record the actual test counts. The replacement production source was compiled with Java 17 compatibility and manually smoke-tested against the supplied runtime dependencies with in-memory H2: health, successful diamond, controlled failure, eight concurrent successful synthetic workflows, a 110-task plan alongside a competing workflow, medium-risk rejection, persisted prerequisite rejection and restart reconciliation. These checks do not replace the Maven suite.
 
 Phase 4.1 validation: production sources compiled with `javac --release 17` using the supplied runtime dependencies. A standalone local subprocess harness exercised successful responses, disabled mode, missing executable, authentication/quota/nonzero errors, empty responses, output bounds, dual-stream draining, timeout, interruption, concurrency limits and prompt bounds. Spring Boot configuration binding and the smoke runner were exercised with a local fixture returning `AGENT_READY`. This does not establish live Copilot authentication or permission behavior. Run the full Maven suite and real CLI smoke test locally before marking the transport verified.
+
+Phase 4.1 local evidence supplied by the developer: 57 tests passed with zero failures, errors or skips; authenticated CLI smoke test passed (one observed provider duration 4738 ms). This predates Phase 4.2. Phase 4.2 production source compiled with Java 17 compatibility using bundled runtime dependencies. Spring Boot/H2 REST checks with a deterministic local executable fixture passed for clear analysis, clarification history, stale clarification rejection, duplicate analysis rejection, invalid JSON failure, synthetic bypass rejection and a separate synthetic workflow completion. These checks are not a live AI analysis or a full Maven test run. Nine new regression test methods were added; run `mvn clean verify` and perform live requirement analysis before asserting verification.
