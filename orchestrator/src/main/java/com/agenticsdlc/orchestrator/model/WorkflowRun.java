@@ -87,7 +87,7 @@ public class WorkflowRun {
                     WorkflowStatus.REJECTED, WorkflowStatus.SAFE_STOPPED)),
             Map.entry(WorkflowStatus.PLANNING, Set.of(WorkflowStatus.AWAITING_APPROVAL,
                     WorkflowStatus.RUNNING, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
-            Map.entry(WorkflowStatus.AWAITING_APPROVAL, Set.of(WorkflowStatus.RUNNING,
+            Map.entry(WorkflowStatus.AWAITING_APPROVAL, Set.of(WorkflowStatus.RUNNING, WorkflowStatus.REPLANNING,
                     WorkflowStatus.REJECTED, WorkflowStatus.SAFE_STOPPED)),
             Map.entry(WorkflowStatus.RUNNING, Set.of(WorkflowStatus.VALIDATING, WorkflowStatus.REPLANNING,
                     WorkflowStatus.ROLLING_BACK, WorkflowStatus.FAILED, WorkflowStatus.SAFE_STOPPED)),
