@@ -55,6 +55,20 @@ class PlanJsonTests {
         assertThrows(AiExecutionException.class, () -> json.parse(raw.replace(path, "unknown.java"), correlation, 1, source));
         assertThrows(AiExecutionException.class, () -> json.parse(VALID, correlation, 1, source));
     }
+    @Test void diagnosticCodesIdentifyRejectedRulesWithoutRawContent() {
+        var missing = assertThrows(AiExecutionException.class, () -> json.parse(VALID, correlation, 2));
+        assertEquals("INCOMPLETE_TEST_CRITERIA_COVERAGE", missing.getDiagnosticCode());
+        var malformed = assertThrows(AiExecutionException.class, () -> json.parse("not JSON private-marker", correlation, 1));
+        assertEquals("JSON_SYNTAX_OR_TRAILING_CONTENT", malformed.getDiagnosticCode());
+        assertFalse(malformed.getMessage().contains("private-marker"));
+        var extra = assertThrows(AiExecutionException.class, () -> json.parse(VALID.replace("\"architecture\":", "\"extra\":0,\"architecture\":"), correlation, 1));
+        assertEquals("ROOT_SCHEMA", extra.getDiagnosticCode());
+    }
+    @Test void compactRetryGuideNumbersEveryCriterion() {
+        String guide = PlanningPrompt.compactRetryGuide(9);
+        assertTrue(guide.contains("[1, 2, 3, 4, 5, 6, 7, 8, 9]"));
+        assertTrue(guide.contains("T6 RELEASE_READINESS [T3,T4,T5]"));
+    }
     private void invalid(String raw, int criteria) {
         var ex = assertThrows(AiExecutionException.class, () -> json.parse(raw, correlation, criteria));
         assertEquals(AiFailureCategory.INVALID_RESPONSE, ex.getCategory());

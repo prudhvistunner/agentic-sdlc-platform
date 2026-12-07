@@ -26,7 +26,7 @@ public class PlanningService {
             var proposal = json.parse(response.text(), response.correlationId(), claim.criterionCount(), claim.sourceSnapshot());
             state.complete(claim, response, proposal);
         } catch (AiExecutionException ex) {
-            state.fail(claim, ex.getCategory().name());
+            state.fail(claim, ex.getCategory().name(), ex.getDiagnosticCode());
             throw ex;
         } catch (RuntimeException ex) {
             state.fail(claim, "INTERNAL_ERROR");

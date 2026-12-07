@@ -25,6 +25,7 @@ public class PlanningAttempt {
     @Column(length = 128) private String provider;
     private Long durationMs;
     @Column(length = 64) private String failureCategory;
+    @Column(length = 80) private String diagnosticCode;
     @Column(nullable = false, updatable = false) private Instant startedAt;
     private Instant completedAt;
 
@@ -48,7 +49,11 @@ public class PlanningAttempt {
         this.completedAt = Instant.now();
     }
     void fail(String category, boolean interrupted) {
+        fail(category, interrupted, null);
+    }
+    void fail(String category, boolean interrupted, String diagnosticCode) {
         requireRunning();
+        this.diagnosticCode = diagnosticCode;
         this.status = interrupted ? Status.INTERRUPTED : Status.FAILED;
         this.failureCategory = category;
         this.completedAt = Instant.now();
@@ -66,6 +71,7 @@ public class PlanningAttempt {
     public String getProposalJson() { return proposalJson; }
     public String getProvider() { return provider; }
     public Long getDurationMs() { return durationMs; }
+    public String getDiagnosticCode() { return diagnosticCode; }
     public String getFailureCategory() { return failureCategory; }
     public Instant getStartedAt() { return startedAt; }
     public Instant getCompletedAt() { return completedAt; }

@@ -35,4 +35,24 @@ final class PlanningPrompt {
                 + "Distinguish observed code from proposed changes and unknowns. Only selected files were inspected. Source JSON:\n"
                 + json.write(snapshot));
     }
+    static String compactRetryGuide(int criteriaCount) {
+        String allCriteria = java.util.stream.IntStream.rangeClosed(1, criteriaCount)
+                .boxed().toList().toString();
+        return """
+                \nFor this compact greenfield retry, use the following exact six-task dependency shape.
+                Write original, requirement-specific names and descriptions for each task. Do not copy placeholder text.
+                T1 IMPLEMENTATION []: scaffold Maven/Spring Boot and configuration.
+                T2 IMPLEMENTATION [T1]: implement all required application behavior and management security.
+                T3 TESTING [T2]: draft tests and plan actual execution for ALL numbered acceptance criteria.
+                T4 SECURITY_VALIDATION [T2]: independently verify authentication, input and security constraints.
+                T5 DOCUMENTATION [T2]: document setup, usage and limitations.
+                T6 RELEASE_READINESS [T3,T4,T5]: join all branches and review actual evidence; no deployment.
+                The dependsOn entries are JSON string IDs, e.g. ["T1"]. The T3 acceptanceCriteria array MUST be
+                """ + allCriteria + """
+                . Other tasks may list relevant unique criterion integers or []. No other task types.
+                Exactly seven top-level keys: architecture, components, apis, dataFlows, decisions, risks, tasks.
+                No sourceFindings, risk, approvalRequired, Markdown fences, comments, or extra keys.
+                Return a single valid JSON object. Use short strings and escape JSON special characters.
+                """;
+    }
 }

@@ -114,6 +114,8 @@ public class PlanningState {
                     + "depending on the last implementation, DOCUMENTATION depending on implementation, and "
                     + "RELEASE_READINESS depending on all three branches. Keep the requirements unchanged.";
         }
+        if (workflow.getScenarioType() == ScenarioType.GREENFIELD && pv >= 2)
+            prompt += PlanningPrompt.compactRetryGuide(analysis.acceptanceCriteria().size());
         if (prompt.getBytes(StandardCharsets.UTF_8).length > properties.maxPromptBytes())
             throw new InvalidRequestException("Planning prompt exceeds the configured AI prompt budget");
         UUID correlation = UUID.randomUUID();
@@ -140,10 +142,15 @@ public class PlanningState {
 
     @Transactional
     public void fail(Claim claim, String category) {
+        fail(claim, category, null);
+    }
+
+    @Transactional
+    public void fail(Claim claim, String category, String diagnosticCode) {
         WorkflowRun workflow = lock(claim.workflowId());
         var attempt = attempts.findById(claim.request().correlationId()).orElseThrow();
         if (attempt.getStatus() != PlanningAttempt.Status.RUNNING) return;
-        active(claim, workflow).fail(category, false);
+        active(claim, workflow).fail(category, false, diagnosticCode);
         lifecycle.fail(workflow, "Planning failed: " + category);
     }
 
@@ -167,7 +174,7 @@ public class PlanningState {
                 attempts.findByWorkflowIdOrderByPlanVersionAscRequirementVersionAsc(id).stream().map(a ->
                         new PlanningResponse.Attempt(a.getId(), a.getSourceAnalysisId(), a.getRequirementVersion(), a.getPlanVersion(),
                                 a.getStatus(), a.getProposalJson() == null ? null : json.readStored(a.getProposalJson()),
-                                a.getProvider(), a.getDurationMs(), a.getFailureCategory(), a.getStartedAt(), a.getCompletedAt(),
+                                a.getProvider(), a.getDurationMs(), a.getFailureCategory(), a.getDiagnosticCode(), a.getStartedAt(), a.getCompletedAt(),
                                 a.getSourceSnapshotJson() == null ? java.util.List.of() : json.readSnapshot(a.getSourceSnapshotJson()).identities())).toList());
     }
     private PlanningAttempt active(Claim claim, WorkflowRun workflow) {
