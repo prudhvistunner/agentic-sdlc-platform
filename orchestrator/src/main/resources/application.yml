@@ -21,3 +21,13 @@ management:
     web:
       exposure:
         include: health,info
+
+agentic:
+  ai:
+    enabled: false
+    executable: copilot
+    timeout: 120s
+    max-concurrent: 2
+    max-prompt-bytes: 8000
+    max-output-bytes: 262144
+    smoke-test: false

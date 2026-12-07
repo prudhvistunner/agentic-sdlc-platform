@@ -17,7 +17,7 @@ The target application must remain separated from the orchestrator. The `url-sho
 - Spring Boot Actuator
 - H2 (file-based for local workflow persistence and in-memory for tests)
 
-The current implementation uses Java only.
+The orchestrator uses Java; the optional AI transport invokes the locally installed GitHub Copilot CLI as a separate process.
 
 ## Current implementation status
 
@@ -36,10 +36,11 @@ Implemented:
 - Immutable dependency graph and bounded, event-driven local synthetic scheduler
 - Entry/exit gates, safe-stop, restart reconciliation and upstream output propagation
 - Architecture and requirements traceability documents
+- Optional provider-independent AI transport with a restricted Copilot CLI adapter and opt-in connectivity smoke test
 
 Not implemented or not yet verified:
 
-- Real AI agents and code-generation adapters
+- Structured AI response validation, specialized AI agents, and controlled code generation
 - Requirement decomposition and brownfield analysis
 - Distributed dependency scheduling or synchronization beyond the local prototype
 - Human approval and change-control workflows
@@ -107,3 +108,7 @@ Invoke-RestMethod -Uri "http://127.0.0.1:8080/api/v1/workflows/{workflowId}/task
 The existing prototype uses no authentication, exposes only the documented health/info Actuator endpoints, and persists workflow data in a local file-based H2 database. It is suitable for local development only; secrets, production identity, distributed persistence, audit durability, and secure deployment controls are not implemented.
 
 The included synthetic demo is deterministic; prefix the original requirement with `[synthetic-failure]` to make the testing branch fail. The scheduler stops unfinished work, preserves committed successes, and rejects late results. It does not reverse external effects.
+
+## Optional live AI connectivity check
+
+The AI transport is disabled by default. Follow [SETUP.md](docs/SETUP.md#optional-copilot-cli-connectivity-check) to configure and verify the local Copilot CLI. This is only a fixed connectivity check, not a workflow agent or an unrestricted prompt API. Standard tests use local subprocess fixtures and do not require paid credits.

@@ -26,11 +26,12 @@ Status meanings:
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
 | RB-001 | Rollback | PARTIAL_IMPLEMENTED | ROLLED_BACK task and workflow states and timestamps exist, but no rollback executor or compensation mechanism is implemented. |
 | SS-001 | Safe-stop | PARTIAL_IMPLEMENTED | Local transactional cancellation, failure cleanup and startup reconciliation; actual tool cancellation and compensation pending. |
-| SCC-001 | Security, compliance and change control | PARTIAL_IMPLEMENTED | Low-risk-only synthetic gate and no real tools; full policy and change control pending. |
+| SCC-001 | Security, compliance and change control | PARTIAL_IMPLEMENTED | Low-risk-only synthetic gate; optional restricted AI transport is separate from workflow execution. Full policy, OS isolation and change control pending. |
 | AL-001 | Audit logging and traceability | NOT_IMPLEMENTED | No audit event model or logging implementation is present. |
 | MET-001 | Success rate, retry and rollback frequency | NOT_IMPLEMENTED | No metrics collection or reporting implementation is present. |
 | MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
 | DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
+| AI-001 | AI transport | IMPLEMENTED_NOT_VERIFIED | Provider abstraction, restricted CLI adapter, fixed opt-in smoke test and offline subprocess tests. Live Copilot CLI connectivity from Java requires local verification. |
 | GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
 | TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Existing and new regression test sources; rerun Maven after applying replacement files. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
@@ -40,3 +41,5 @@ Status meanings:
 ## Validation status
 
 A previous local build had 42 passing tests. That result predates this scheduler hardening and does not validate the new source. Run `mvn clean verify` after applying the changes and record the actual test counts. The replacement production source was compiled with Java 17 compatibility and manually smoke-tested against the supplied runtime dependencies with in-memory H2: health, successful diamond, controlled failure, eight concurrent successful synthetic workflows, a 110-task plan alongside a competing workflow, medium-risk rejection, persisted prerequisite rejection and restart reconciliation. These checks do not replace the Maven suite.
+
+Phase 4.1 validation: production sources compiled with `javac --release 17` using the supplied runtime dependencies. A standalone local subprocess harness exercised successful responses, disabled mode, missing executable, authentication/quota/nonzero errors, empty responses, output bounds, dual-stream draining, timeout, interruption, concurrency limits and prompt bounds. Spring Boot configuration binding and the smoke runner were exercised with a local fixture returning `AGENT_READY`. This does not establish live Copilot authentication or permission behavior. Run the full Maven suite and real CLI smoke test locally before marking the transport verified.

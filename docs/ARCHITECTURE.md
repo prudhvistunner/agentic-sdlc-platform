@@ -2,7 +2,7 @@
 
 ## Current scope
 
-The current implementation provides a Spring Boot orchestrator foundation with persisted workflow, task, dependency, context, and architecture-decision domain models. Lifecycle transitions are centralized on the workflow and task entities, and REST APIs support workflow creation and inspection. It contains a working local synthetic workflow engine; real AI agents and code generation are not yet implemented.
+The current implementation provides a Spring Boot orchestrator foundation with persisted workflow, task, dependency, context, and architecture-decision domain models. Lifecycle transitions are centralized on the workflow and task entities, and REST APIs support workflow creation and inspection. It contains a working local synthetic workflow engine; an optional AI transport adapter is available, but real workflow agents and code generation are not yet implemented.
 
 ## Separation between orchestrator and target application
 
@@ -75,3 +75,11 @@ A failed task atomically fails the workflow, blocks unstarted tasks and invalida
 ## Persistence and observability
 
 Initial persistence uses file-based H2 for the orchestrator. Tests use isolated in-memory H2. Actuator currently exposes only health and info. The prototype is local and unauthenticated and is not production hardened. H2 files are not encrypted as an application feature, credentials and sensitive values must not be stored in workflow fields, and no distributed audit, backup, or secret-management implementation exists. Production storage, detailed audit persistence, distributed tracing, and operational metrics remain future work and have not been verified by runtime evidence here.
+
+## Phase 4.1: AI transport boundary
+
+`AiProvider` accepts immutable `AiRequest` values and returns immutable `AiResponse` values. `CopilotCliProvider` uses an argument-list `ProcessBuilder` invocation, separate per-request temporary directories, a nonblocking semaphore (default two concurrent calls), a shared per-call deadline (default 120 seconds), two concurrent stream readers, UTF-8 input limits and independent bounded stdout/stderr captures (default 256 KiB each). It closes stdin, reports typed sanitized errors, and attempts process-tree termination and workspace cleanup on every outcome. No JPA transaction is required. A busy provider rejects excess calls rather than creating an unbounded queue; future orchestration policy will decide whether to retry. Error classification uses conservative diagnostic heuristics.
+
+The CLI is configured with a restricted tool allowlist containing only `ask_user`, which is also disabled, explicit deny rules, disabled built-in MCP servers and computer-use, and no custom instructions. No unrestricted shell invocation or raw prompt endpoint is introduced. Additional MCP server names can be disabled through operator configuration. A clean, trusted local CLI profile without custom plugins, hooks or MCP servers is required for controlled operation; CLI tool restrictions do not constitute an OS sandbox. CLI settings, model/service behavior, version compatibility, local process arguments, and best-effort descendant termination are explicit limitations. Do not submit confidential prompts or run this as a public service.
+
+`AiConfiguration` exposes an optional fixed-prompt startup smoke test only when explicitly enabled. It validates `AGENT_READY`. By default the provider is disabled and the existing synthetic scheduler remains unchanged. This transport is not structured AI planning, a human approval implementation, or actual source generation.

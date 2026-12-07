@@ -1,6 +1,6 @@
 # Local setup and demonstration
 
-This milestone runs synthetic workflows only. No AI account, API key, Python, Node.js, Docker or separate database is required. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only and unauthenticated.
+Workflow execution remains synthetic. No AI account, API key, Python, Node.js, Docker or separate database is required for the default application and tests. Optional AI connectivity requires an authenticated Copilot CLI. Use JDK 17, Maven 3.9+, Git, and a free local port 8080. The service is local-only and unauthenticated.
 
 ## Build and run
 
@@ -45,3 +45,43 @@ curl -fsS "$base/$id/execution/progress"
 Repeat progress inspection until terminal. A successful run ends in COMPLETED with five SUCCEEDED tasks. To demonstrate failure, create a fresh workflow with originalRequirement starting with `[synthetic-failure]`, then repeat the demo. The TESTING task fails and unfinished tasks are blocked or invalidated. The join cannot succeed. Cancel an active workflow with POST `/api/v1/workflows/{id}/execution/cancel`; already-dispatched work can finish but its late result is not accepted.
 
 The demo does not generate a URL shortener or invoke AI. Real agent execution and the three engineering scenarios are not yet available. Do not expose the orchestrator to the internet; authentication, tenant isolation, execution sandboxing and resource budgets must be implemented before external access.
+
+## Optional Copilot CLI connectivity check
+
+Install and authenticate the GitHub Copilot CLI following [GitHub's CLI documentation](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli). Use a trusted, clean CLI configuration without enabled custom plugins, hooks or MCP servers. Inspect `copilot --help` for the installed version and confirm these options are supported: `--prompt`, `--silent`, `--no-ask-user`, `--disable-builtin-mcps`, `--disable-mcp-server`, `--no-custom-instructions`, `--no-auto-update`, `--disallow-temp-dir`, `--available-tools`, `--deny-tool`. See the [command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference). If your CLI rejects a restriction, stop and update or review the version; never remove the restriction to make the smoke test pass.
+
+Windows PowerShell (from repository root):
+
+```powershell
+copilot --version
+$env:AGENTIC_AI_EXECUTABLE = (Get-Command copilot -CommandType Application -ErrorAction Stop).Source
+mvn -pl orchestrator spring-boot:run "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --spring.datasource.url=jdbc:h2:mem:ai-smoke --agentic.ai.enabled=true --agentic.ai.smoke-test=true"
+```
+
+Linux/macOS (from repository root):
+
+```bash
+copilot --version
+export AGENTIC_AI_EXECUTABLE="$(command -v copilot)"
+mvn -pl orchestrator spring-boot:run '-Dspring-boot.run.arguments=--spring.main.web-application-type=none --spring.datasource.url=jdbc:h2:mem:ai-smoke --agentic.ai.enabled=true --agentic.ai.smoke-test=true'
+```
+
+On Windows configure the real `copilot.exe`, not a `.cmd`, `.bat` or `.ps1` shim. The smoke command uses an isolated in-memory H2 database, starts without a web server and should print `AI_SMOKE_TEST_PASSED` before exiting. It sends one fixed prompt to the authenticated CLI and may consume subscription usage. If it fails, inspect the sanitized failure category, installed CLI help and authentication state; do not relax permission restrictions. The normal server remains disabled for AI by default.
+
+Optional configuration (Spring Boot environment variable naming removes hyphens):
+
+| Property | Environment variable | Default |
+|---|---|---|
+| `agentic.ai.enabled` | `AGENTIC_AI_ENABLED` | false |
+| `agentic.ai.executable` | `AGENTIC_AI_EXECUTABLE` | copilot |
+| `agentic.ai.model` | `AGENTIC_AI_MODEL` | CLI-selected |
+| `agentic.ai.working-directory` | `AGENTIC_AI_WORKINGDIRECTORY` | OS temp/agentic-sdlc-ai |
+| `agentic.ai.copilot-home` | `AGENTIC_AI_COPILOTHOME` | CLI default/inherited |
+| `agentic.ai.timeout` | `AGENTIC_AI_TIMEOUT` | 120s |
+| `agentic.ai.max-concurrent` | `AGENTIC_AI_MAXCONCURRENT` | 2 |
+| `agentic.ai.max-prompt-bytes` | `AGENTIC_AI_MAXPROMPTBYTES` | 8000 |
+| `agentic.ai.max-output-bytes` | `AGENTIC_AI_MAXOUTPUTBYTES` | 262144 per stream |
+| `agentic.ai.disabled-mcp-servers` | `AGENTIC_AI_DISABLEDMCPSERVERS` | none; built-ins and computer-use separately disabled |
+| `agentic.ai.smoke-test` | `AGENTIC_AI_SMOKETEST` | false |
+
+Use an absolute executable path and a trusted working directory outside any Git repository. A separate, authenticated `COPILOT_HOME` can isolate CLI configuration; manually disable plugins, hooks and custom MCP servers in that profile. The allowlist limits model tool availability but does not sandbox the executable or prevent all CLI initialization side effects. Prompts passed as process arguments may be visible to local process inspection or retained by the CLI/provider. No secrets should be sent. No real provider calls are made during default Maven tests.
