@@ -23,7 +23,7 @@ public class PlanningService {
             var response = provider.execute(claim.request());
             if (response == null || !response.correlationId().equals(claim.request().correlationId()))
                 throw new AiExecutionException(AiFailureCategory.INVALID_RESPONSE, claim.request().correlationId(), null);
-            var proposal = json.parse(response.text(), response.correlationId(), claim.criterionCount());
+            var proposal = json.parse(response.text(), response.correlationId(), claim.criterionCount(), claim.sourceSnapshot());
             state.complete(claim, response, proposal);
         } catch (AiExecutionException ex) {
             state.fail(claim, ex.getCategory().name());

@@ -45,6 +45,16 @@ class PlanJsonTests {
         invalid("```json\n" + VALID + "\n```", 1);
         invalid(VALID.replace("\"architecture\":\"Layered Spring Boot application\"", "\"architecture\":\"x\",\"architecture\":\"y\""), 1);
     }
+    @Test void brownfieldEvidenceMustQuoteActualSelectedSource() {
+        String path = "src/main/java/demo/LinkService.java";
+        var source = new SourceSnapshot(java.util.List.of(new SourceSnapshot.SourceFile(path, "hash", "class LinkService {}")));
+        String raw = VALID.strip().substring(0, VALID.strip().length() - 1) +
+                ",\"sourceFindings\":[{\"path\":\"" + path + "\",\"evidence\":\"class LinkService\",\"finding\":\"Existing service type\"}]}";
+        assertEquals(1, json.parse(raw, correlation, 1, source).sourceFindings().size());
+        assertThrows(AiExecutionException.class, () -> json.parse(raw.replace("class LinkService", "class Invented"), correlation, 1, source));
+        assertThrows(AiExecutionException.class, () -> json.parse(raw.replace(path, "unknown.java"), correlation, 1, source));
+        assertThrows(AiExecutionException.class, () -> json.parse(VALID, correlation, 1, source));
+    }
     private void invalid(String raw, int criteria) {
         var ex = assertThrows(AiExecutionException.class, () -> json.parse(raw, correlation, criteria));
         assertEquals(AiFailureCategory.INVALID_RESPONSE, ex.getCategory());

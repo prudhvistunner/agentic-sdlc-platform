@@ -173,4 +173,32 @@ curl -fsS -X POST "$base/$id/planning/generate"
 curl -fsS "$base/$id/planning"
 ```
 
-A successful response is AWAITING_APPROVAL. Inspect `attempts[-1].proposal.tasks`, including `dependsOn` and one-based acceptance-criteria references. These are proposals, not runnable tasks; the existing execution graph endpoint does not show them until a later approval/registration implementation. There is deliberately no approval or execution action in this milestone. Duplicate proposals for the same version are rejected. Failure is terminal; inspect GET /planning before creating a fresh workflow. Source inspection is not implemented and BROWNFIELD planning is rejected. Do not submit confidential data.
+A successful response is AWAITING_APPROVAL. Inspect `attempts[-1].proposal.tasks`, including `dependsOn` and one-based acceptance-criteria references. These are proposals, not runnable tasks; the existing execution graph endpoint does not show them until a later approval/registration implementation. There is deliberately no approval or execution action in this milestone. Duplicate proposals for the same version are rejected. Failure is terminal; inspect GET /planning before creating a fresh workflow. Explicit BROWNFIELD planning requires the selected-source configuration below. Do not submit confidential data.
+
+## Brownfield source inspection (Phase 5B)
+
+Use a trusted local, static source directory containing only code you are authorized to send to your configured AI provider. Selected files are transmitted to the provider and persisted in the local H2 workflow database. Do not select proprietary or secret-bearing code. This is not a recursive scanner. The included fixture is a small inspection input only, not a runnable URL shortener.
+
+Windows PowerShell from the repository root, with the application stopped:
+
+```powershell
+$env:AGENTIC_AI_EXECUTABLE = "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe"
+$env:AGENTIC_AI_ENABLED = "true"
+$env:AGENTIC_BROWNFIELD_ROOT = (Resolve-Path .\scenarios\brownfield-source-fixture).Path
+$env:AGENTIC_BROWNFIELD_FILES = "src/main/java/demo/LinkService.java,src/main/java/demo/RedirectController.java"
+mvn -pl orchestrator spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.lang.Process.allowAmbiguousCommands=false"
+```
+
+Linux/macOS:
+
+```bash
+export AGENTIC_AI_ENABLED=true
+export AGENTIC_AI_EXECUTABLE="$(command -v copilot)"
+export AGENTIC_BROWNFIELD_ROOT="$(pwd)/scenarios/brownfield-source-fixture"
+export AGENTIC_BROWNFIELD_FILES='src/main/java/demo/LinkService.java,src/main/java/demo/RedirectController.java'
+mvn -pl orchestrator spring-boot:run
+```
+
+Create a BROWNFIELD workflow with an explicit scoped requirement such as: `Enhance the existing Java URL shortener to support optional expiration, return 410 when expired, preserve 302 redirects and 404 for unknown codes, and add tests. Keep existing technologies and public API. Local prototype only.` Run the requirement-analysis endpoint, answer any clarifications, then when the status is PLANNING call the existing planning/generate endpoint. Inspect `attempts[-1].sourceFiles` and `attempts[-1].proposal.sourceFindings`. The path and SHA-256 identify the exact input; each quoted evidence excerpt is validated against its snapshot. The model's interpretation still requires human review.
+
+Up to eight selected files and 16,000 source bytes are allowed; the entire prompt must fit the configured AI prompt limit (8,000 bytes by default). Select fewer/smaller files if it does not fit. No silent truncation, arbitrary request-selected paths, or external commands are supported. Unset the two brownfield environment variables after the demonstration. No approvals, writes to target code, or task execution are available in this phase.

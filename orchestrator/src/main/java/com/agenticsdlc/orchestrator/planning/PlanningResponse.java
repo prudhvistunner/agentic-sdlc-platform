@@ -9,5 +9,5 @@ public record PlanningResponse(UUID workflowId, WorkflowStatus workflowStatus, i
         int planVersion, List<Attempt> attempts) {
     public record Attempt(UUID correlationId, UUID sourceAnalysisId, int requirementVersion, int planVersion,
             PlanningAttempt.Status status, PlanProposal proposal, String provider, Long durationMs,
-            String failureCategory, Instant startedAt, Instant completedAt) { }
+            String failureCategory, Instant startedAt, Instant completedAt, List<SourceSnapshot.FileIdentity> sourceFiles) { }
 }

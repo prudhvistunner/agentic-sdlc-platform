@@ -17,10 +17,30 @@ public class PlanJson {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     public PlanProposal parse(String raw, UUID correlation, int criterionCount) {
+        return parse(raw, correlation, criterionCount, null);
+    }
+
+    public PlanProposal parse(String raw, UUID correlation, int criterionCount, SourceSnapshot snapshot) {
         try {
             require(raw != null && raw.length() <= 65536 && criterionCount > 0 && criterionCount <= 20);
             JsonNode root = mapper.readTree(raw);
-            fields(root, "architecture", "components", "apis", "dataFlows", "decisions", "risks", "tasks");
+            if (snapshot == null) fields(root, "architecture", "components", "apis", "dataFlows", "decisions", "risks", "tasks");
+            else fields(root, "architecture", "components", "apis", "dataFlows", "decisions", "risks", "tasks", "sourceFindings");
+            List<PlanProposal.SourceFinding> findings = new ArrayList<>();
+            if (snapshot != null) {
+                Map<String, String> source = new HashMap<>();
+                snapshot.files().forEach(f -> source.put(f.path(), f.content()));
+                Set<String> covered = new HashSet<>();
+                for (JsonNode node : array(root.get("sourceFindings"), 1, 24)) {
+                    fields(node, "path", "evidence", "finding");
+                    String path = str(node.get("path"), 240);
+                    String evidence = str(node.get("evidence"), 400);
+                    require(source.containsKey(path) && source.get(path).contains(evidence));
+                    covered.add(path);
+                    findings.add(new PlanProposal.SourceFinding(path, evidence, str(node.get("finding"), 600)));
+                }
+                require(covered.equals(source.keySet()));
+            }
             var decisions = new ArrayList<PlanProposal.Decision>();
             Set<String> titles = new HashSet<>();
             for (JsonNode node : array(root.get("decisions"), 1, 10)) {
@@ -53,7 +73,7 @@ public class PlanJson {
             validateGraph(tasks, correlation, criterionCount);
             return new PlanProposal(str(root.get("architecture"), 2000), strings(root.get("components"), 1, 15, 400),
                     strings(root.get("apis"), 1, 15, 400), strings(root.get("dataFlows"), 1, 15, 400),
-                    List.copyOf(decisions), strings(root.get("risks"), 1, 15, 400), List.copyOf(tasks));
+                    List.copyOf(decisions), strings(root.get("risks"), 1, 15, 400), List.copyOf(tasks), List.copyOf(findings));
         } catch (Exception invalid) {
             throw new AiExecutionException(AiFailureCategory.INVALID_RESPONSE, correlation, null);
         }
@@ -109,6 +129,10 @@ public class PlanJson {
     public String write(Object object) {
         try { return mapper.writeValueAsString(object); }
         catch (Exception e) { throw new IllegalStateException("Cannot serialize planning data", e); }
+    }
+    public SourceSnapshot readSnapshot(String raw) {
+        try { return new ObjectMapper().readValue(raw, SourceSnapshot.class); }
+        catch (Exception e) { throw new IllegalStateException("Cannot read persisted source snapshot", e); }
     }
     public PlanProposal readStored(String json) {
         try { return mapper.readValue(json, PlanProposal.class); }

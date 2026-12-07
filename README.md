@@ -121,4 +121,8 @@ Enable the authenticated local AI provider and submit a new workflow. See [SETUP
 
 ## AI architecture and task proposal (Phase 5A)
 
-After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{id}/planning/generate` to generate a structured architecture, decisions, API and data-flow proposal, and dependency-linked engineering tasks. Read the stored proposal using `GET /api/v1/workflows/{id}/planning`. The validated proposal moves the workflow to AWAITING_APPROVAL without registering or executing tasks. See [local setup](docs/SETUP.md#generate-an-architecture-and-task-proposal-phase-5a). Brownfield inspection, actual approvals, code generation and execution are not included yet.
+After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{id}/planning/generate` to generate a structured architecture, decisions, API and data-flow proposal, and dependency-linked engineering tasks. Read the stored proposal using `GET /api/v1/workflows/{id}/planning`. The validated proposal moves the workflow to AWAITING_APPROVAL without registering or executing tasks. See [local setup](docs/SETUP.md#generate-an-architecture-and-task-proposal-phase-5a). Phase 5B adds operator-selected brownfield source inspection; actual approvals, code generation and execution are not included yet.
+
+## Brownfield source reasoning (Phase 5B)
+
+For an explicit BROWNFIELD workflow, configure a trusted local source root and selected Java files using [SETUP.md](docs/SETUP.md#brownfield-source-inspection-phase-5b). Planning records source paths and SHA-256 hashes, includes selected file contents in the AI prompt and validates quoted evidence against the exact captured source. No source edits or execution occur. The included inspection fixture is not a complete brownfield scenario.

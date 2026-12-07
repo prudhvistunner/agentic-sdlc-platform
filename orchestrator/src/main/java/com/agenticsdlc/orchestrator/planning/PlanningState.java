@@ -23,11 +23,12 @@ public class PlanningState {
     private final AnalysisJson analysisJson;
     private final PlanJson json;
     private final AiProperties properties;
+    private final BrownfieldSourceReader sourceReader;
 
     public PlanningState(WorkflowRunRepository workflows, WorkflowTaskRepository tasks,
             RequirementAnalysisRepository analyses, PlanningRepository attempts, ArchitectureDecisionRepository decisions,
             WorkflowContextRepository contexts, WorkflowLifecycleService lifecycle, AnalysisJson analysisJson,
-            PlanJson json, AiProperties properties) {
+            PlanJson json, AiProperties properties, BrownfieldSourceReader sourceReader) {
         this.workflows = workflows;
         this.tasks = tasks;
         this.analyses = analyses;
@@ -38,9 +39,10 @@ public class PlanningState {
         this.analysisJson = analysisJson;
         this.json = json;
         this.properties = properties;
+        this.sourceReader = sourceReader;
     }
     record Claim(UUID workflowId, int requirementVersion, int planVersion, UUID sourceAnalysisId,
-                 int criterionCount, AiRequest request) { }
+                 int criterionCount, AiRequest request, SourceSnapshot sourceSnapshot) { }
 
     @Transactional
     public Claim claim(UUID id) {
@@ -48,9 +50,6 @@ public class PlanningState {
         WorkflowRun workflow = lock(id);
         if (workflow.getStatus() != WorkflowStatus.PLANNING || tasks.countByWorkflowRunIdAndPlanVersion(id, workflow.getPlanVersion()) != 0)
             throw conflict("Planning requires a clarified workflow without registered tasks");
-        // A brownfield proposal must not be generated from invented source details.
-        if (workflow.getScenarioType() == ScenarioType.BROWNFIELD)
-            throw conflict("Brownfield planning requires a source analysis snapshot; not available in this milestone");
         int rv = workflow.getRequirementVersion(), pv = workflow.getPlanVersion();
         if (attempts.existsByWorkflowIdAndRequirementVersionAndPlanVersion(id, rv, pv))
             throw conflict("Planning was already requested for this requirement and plan version");
@@ -61,12 +60,13 @@ public class PlanningState {
             throw conflict("No successful analysis for the active requirement version");
         var analysis = analysisJson.parse(latest.getResultJson(), latest.getId());
         if (!analysis.clarificationQuestions().isEmpty()) throw conflict("Resolve clarification questions before planning");
-        String prompt = PlanningPrompt.build(json, analysis, workflow.getScenarioType());
+        SourceSnapshot snapshot = workflow.getScenarioType() == ScenarioType.BROWNFIELD ? sourceReader.read() : null;
+        String prompt = PlanningPrompt.build(json, analysis, workflow.getScenarioType(), snapshot);
         if (prompt.getBytes(StandardCharsets.UTF_8).length > properties.maxPromptBytes())
             throw new InvalidRequestException("Planning prompt exceeds the configured AI prompt budget");
         UUID correlation = UUID.randomUUID();
-        attempts.save(new PlanningAttempt(correlation, id, rv, pv, latest.getId()));
-        return new Claim(id, rv, pv, latest.getId(), analysis.acceptanceCriteria().size(), new AiRequest(correlation, prompt));
+        attempts.save(new PlanningAttempt(correlation, id, rv, pv, latest.getId(), snapshot == null ? null : json.write(snapshot)));
+        return new Claim(id, rv, pv, latest.getId(), analysis.acceptanceCriteria().size(), new AiRequest(correlation, prompt), snapshot);
     }
 
     @Transactional
@@ -115,7 +115,8 @@ public class PlanningState {
                 attempts.findByWorkflowIdOrderByPlanVersionAscRequirementVersionAsc(id).stream().map(a ->
                         new PlanningResponse.Attempt(a.getId(), a.getSourceAnalysisId(), a.getRequirementVersion(), a.getPlanVersion(),
                                 a.getStatus(), a.getProposalJson() == null ? null : json.readStored(a.getProposalJson()),
-                                a.getProvider(), a.getDurationMs(), a.getFailureCategory(), a.getStartedAt(), a.getCompletedAt())).toList());
+                                a.getProvider(), a.getDurationMs(), a.getFailureCategory(), a.getStartedAt(), a.getCompletedAt(),
+                                a.getSourceSnapshotJson() == null ? java.util.List.of() : json.readSnapshot(a.getSourceSnapshotJson()).identities())).toList());
     }
     private PlanningAttempt active(Claim claim, WorkflowRun workflow) {
         var attempt = attempts.findById(claim.request().correlationId()).orElseThrow();

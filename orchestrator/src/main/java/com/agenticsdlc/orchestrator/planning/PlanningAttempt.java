@@ -21,6 +21,7 @@ public class PlanningAttempt {
     @Column(nullable = false, updatable = false) private UUID sourceAnalysisId;
     @Enumerated(EnumType.STRING) @Column(nullable = false, length = 24) private Status status;
     @Column(columnDefinition = "TEXT") private String proposalJson;
+    @Column(columnDefinition = "TEXT", updatable = false) private String sourceSnapshotJson;
     @Column(length = 128) private String provider;
     private Long durationMs;
     @Column(length = 64) private String failureCategory;
@@ -28,12 +29,13 @@ public class PlanningAttempt {
     private Instant completedAt;
 
     protected PlanningAttempt() { }
-    PlanningAttempt(UUID id, UUID workflowId, int requirementVersion, int planVersion, UUID sourceAnalysisId) {
+    PlanningAttempt(UUID id, UUID workflowId, int requirementVersion, int planVersion, UUID sourceAnalysisId, String sourceSnapshotJson) {
         this.id = id;
         this.workflowId = workflowId;
         this.requirementVersion = requirementVersion;
         this.planVersion = planVersion;
         this.sourceAnalysisId = sourceAnalysisId;
+        this.sourceSnapshotJson = sourceSnapshotJson;
         this.status = Status.RUNNING;
         this.startedAt = Instant.now();
     }
@@ -60,6 +62,7 @@ public class PlanningAttempt {
     public int getPlanVersion() { return planVersion; }
     public UUID getSourceAnalysisId() { return sourceAnalysisId; }
     public Status getStatus() { return status; }
+    public String getSourceSnapshotJson() { return sourceSnapshotJson; }
     public String getProposalJson() { return proposalJson; }
     public String getProvider() { return provider; }
     public Long getDurationMs() { return durationMs; }
