@@ -126,3 +126,9 @@ After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{i
 ## Brownfield source reasoning (Phase 5B)
 
 For an explicit BROWNFIELD workflow, configure a trusted local source root and selected Java files using [SETUP.md](docs/SETUP.md#brownfield-source-inspection-phase-5b). Planning records source paths and SHA-256 hashes, includes selected file contents in the AI prompt and validates quoted evidence against the exact captured source. No source edits or execution occur. The included inspection fixture is not a complete brownfield scenario.
+
+### Phase 6: human plan approval (local prototype)
+
+`GET /api/v1/workflows/{id}/approval` reviews the current proposal identity and effective permission policy. `POST` records an explicit APPROVE or REJECT decision tied to its exact requirement/plan versions, planning attempt and SHA-256 fingerprint. Both require `X-Operator-Token` with a separately configured `AGENTIC_GOVERNANCE_TOKEN` (32–256 characters). Use a random token, keep it out of Git, logs and AI prompts; do not expose the local server publicly.
+
+All tasks require the plan-level authorization; release readiness is marked for a separate future approval. An approved plan stays `AWAITING_APPROVAL` with `approvalStatus=APPROVED` and `executionEnabled=false` until the real executor is implemented. Rejection transitions to `REJECTED`. Synthetic execution remains forbidden for AI-planned workflows. Brownfield approval rechecks the selected file fingerprints. See [setup](docs/SETUP.md) for commands.

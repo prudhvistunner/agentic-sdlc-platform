@@ -52,3 +52,17 @@ Phase 4.2 local evidence supplied by the developer: 66 tests passed with zero fa
 Phase 5A: Java production sources compiled with `javac --release 17`. A local subprocess fixture with real Spring Boot/H2 verified successful analysis-to-proposal transition, five-task proposal persistence, duplicate rejection and synthetic bypass rejection. Seven new JUnit regression test methods are included; the complete Maven suite and live AI architecture generation have not yet been executed. Expected total is 73 tests if the prior 66 remain unchanged. No source inspection, approval or task execution is claimed.
 
 Phase 5A live evidence supplied by the developer: a clarified requirement version 2 produced a 17-task proposal with five architecture decisions and reached AWAITING_APPROVAL; provider duration 29254 ms. The uploaded output did not include a Maven test summary. Phase 5B production code compiled with Java 17 compatibility and a Spring Boot/H2 runtime fixture verified brownfield and greenfield planning with persisted source evidence. Four additional JUnit test methods are included. Local Maven and authenticated Copilot source analysis are pending. No complete scenario or actual source modification is claimed.
+
+### Phase 6 — approval evidence and remaining work
+
+| Requirement | Evidence | Status |
+|---|---|---|
+| Explicit human decision | authenticated approval GET/POST, immutable `PlanApproval` | Implemented for plan-level decisions |
+| Version-bound change control | attempt ID, requirement/plan versions and fingerprint; workflow lock; stale and duplicate rejection | Implemented |
+| Brownfield source drift | selected source hash comparison on approval and admission | Implemented for selected files |
+| Audit lineage | operator role, decision, timestamp, rationale, proposal identity | Implemented for approval decisions; not a full audit subsystem |
+| Runtime policy enforcement | `requireApproved` admission hook; execution disabled; synthetic bypass blocked | Partial; real executor not integrated |
+| Independent release approval | permission flag only | Pending |
+| Dynamic replanning | changed source rejected | Pending automatic replanning |
+
+Runtime verification used a deterministic AI subprocess fixture and Spring Boot/H2, not an authenticated Copilot run. The complete Maven suite requires local execution.

@@ -202,3 +202,33 @@ mvn -pl orchestrator spring-boot:run
 Create a BROWNFIELD workflow with an explicit scoped requirement such as: `Enhance the existing Java URL shortener to support optional expiration, return 410 when expired, preserve 302 redirects and 404 for unknown codes, and add tests. Keep existing technologies and public API. Local prototype only.` Run the requirement-analysis endpoint, answer any clarifications, then when the status is PLANNING call the existing planning/generate endpoint. Inspect `attempts[-1].sourceFiles` and `attempts[-1].proposal.sourceFindings`. The path and SHA-256 identify the exact input; each quoted evidence excerpt is validated against its snapshot. The model's interpretation still requires human review.
 
 Up to eight selected files and 16,000 source bytes are allowed; the entire prompt must fit the configured AI prompt limit (8,000 bytes by default). Select fewer/smaller files if it does not fit. No silent truncation, arbitrary request-selected paths, or external commands are supported. Unset the two brownfield environment variables after the demonstration. No approvals, writes to target code, or task execution are available in this phase.
+
+## Phase 6 approval demonstration (PowerShell)
+
+Before starting the server, generate a token in Terminal 1 and keep it in the current shell. Do not paste the token into a chat or commit it. Copy it privately to Terminal 2 or use the same process environment. For example, use `$env:AGENTIC_GOVERNANCE_TOKEN = [guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')`; displaying the token locally is only for copying it between your terminals. Set the Copilot absolute executable, enable AI and preserve the brownfield selection when testing brownfield plans. Start Spring Boot with the existing Windows JVM argument configuration.
+
+In Terminal 2, set `$token = Read-Host 'Local operator token'` (input is visible in PowerShell 5.1); alternatively enter it with `-AsSecureString` and convert it locally. Then:
+
+```powershell
+$headers = @{ 'X-Operator-Token' = $token }
+$base = 'http://localhost:8080/api/v1/workflows'
+$id = '<existing planned workflow UUID>'
+$review = Invoke-RestMethod -Uri "$base/$id/approval" -Headers $headers
+$review | ConvertTo-Json -Depth 20
+```
+
+Inspect the actual proposal via the existing planning endpoint before deciding. Only if you accept it, submit:
+
+```powershell
+$body = @{
+  planningAttemptId = $review.planningAttemptId
+  requirementVersion = $review.requirementVersion
+  planVersion = $review.planVersion
+  fingerprint = $review.fingerprint
+  decision = 'APPROVE'
+  rationale = 'Reviewed prototype scope and risks; authorize implementation planning only. Release requires separate approval.'
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$base/$id/approval" -Headers $headers -ContentType 'application/json' -Body $body | ConvertTo-Json -Depth 20
+```
+
+Expected `approvalStatus=APPROVED`, `workflowStatus=AWAITING_APPROVAL`, `executionEnabled=false`. Use REJECT with a rationale on a separate plan to test rejection. Missing token is 401, disabled/unconfigured token is 503, stale/duplicate approval or changed selected source is 409 (unreadable/invalid source selection can return 400). The plan stays blocked from execution. Do not clear H2 files or repeat an accepted decision.

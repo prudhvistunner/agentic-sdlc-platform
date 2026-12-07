@@ -1,6 +1,7 @@
 package com.agenticsdlc.orchestrator.planning;
 
 import com.agenticsdlc.orchestrator.ai.*;
+import com.agenticsdlc.orchestrator.governance.*;
 import com.agenticsdlc.orchestrator.analysis.RequirementAnalysisService;
 import com.agenticsdlc.orchestrator.dto.CreateWorkflowRequest;
 import com.agenticsdlc.orchestrator.exception.InvalidStateTransitionException;
@@ -30,6 +31,8 @@ class PlanningIntegrationTests {
     @Autowired ArchitectureDecisionRepository decisions;
     @Autowired WorkflowContextRepository contexts;
     @Autowired WorkflowTaskRepository tasks;
+    @Autowired PlanApprovalService approvals;
+    @Autowired org.springframework.transaction.support.TransactionTemplate transaction;
 
     @TestConfiguration(proxyBeanMethods=false)
     static class Fixture {
@@ -79,5 +82,47 @@ class PlanningIntegrationTests {
         assertEquals(WorkflowStatus.SAFE_STOPPED, response.workflowStatus());
         assertEquals(PlanningAttempt.Status.INTERRUPTED, response.attempts().get(0).status());
         assertNull(response.attempts().get(0).proposal());
+    }
+    private ApprovalReview prepareApproval() {
+        UUID id = create(ScenarioType.GREENFIELD);
+        analysis.analyze(id, null);
+        planning.generate(id);
+        return approvals.review(id);
+    }
+    private ApprovalRequest decision(ApprovalReview review, PlanApproval.Decision decision, String hash) {
+        return new ApprovalRequest(review.planningAttemptId(), review.requirementVersion(), review.planVersion(), hash, decision, "Reviewed scope and risk");
+    }
+    @Test void approvalIsBoundToPlanAndDoesNotStartExecution() {
+        var review = prepareApproval();
+        assertEquals("PENDING", review.approvalStatus());
+        assertTrue(review.taskPermissions().stream().allMatch(ApprovalReview.TaskPermission::planApprovalRequired));
+        assertEquals(1, review.taskPermissions().stream().filter(ApprovalReview.TaskPermission::separateReleaseApprovalRequired).count());
+        assertThrows(InvalidStateTransitionException.class, () -> transaction.execute(s -> approvals.requireApproved(review.workflowId())));
+        var request = decision(review, PlanApproval.Decision.APPROVE, review.fingerprint());
+        var result = approvals.decide(review.workflowId(), request);
+        assertEquals("APPROVED", result.approvalStatus());
+        assertEquals(WorkflowStatus.AWAITING_APPROVAL, result.workflowStatus());
+        assertFalse(result.executionEnabled());
+        assertEquals(0, tasks.countByWorkflowRunIdAndPlanVersion(review.workflowId(), 1));
+        assertEquals(result, approvals.review(review.workflowId()));
+        assertEquals(review.planningAttemptId(), transaction.execute(s -> approvals.requireApproved(review.workflowId()).getId()));
+        assertThrows(InvalidStateTransitionException.class, () -> approvals.decide(review.workflowId(), request));
+    }
+    @Test void staleFingerprintAndVersionAreRejected() {
+        var review = prepareApproval();
+        assertThrows(InvalidStateTransitionException.class, () -> approvals.decide(review.workflowId(),
+                decision(review, PlanApproval.Decision.APPROVE, "0".repeat(64))));
+        assertThrows(InvalidStateTransitionException.class, () -> approvals.decide(review.workflowId(),
+                new ApprovalRequest(review.planningAttemptId(), review.requirementVersion()+1, review.planVersion(), review.fingerprint(),
+                        PlanApproval.Decision.APPROVE, "Stale version")));
+        assertEquals("PENDING", approvals.review(review.workflowId()).approvalStatus());
+    }
+    @Test void rejectionIsTerminal() {
+        var review = prepareApproval();
+        var result = approvals.decide(review.workflowId(), decision(review, PlanApproval.Decision.REJECT, review.fingerprint()));
+        assertEquals(WorkflowStatus.REJECTED, result.workflowStatus());
+        assertEquals("REJECTED", result.approvalStatus());
+        assertThrows(InvalidStateTransitionException.class, () -> transaction.execute(s -> approvals.requireApproved(review.workflowId())));
+        assertThrows(InvalidStateTransitionException.class, () -> approvals.decide(review.workflowId(), decision(review, PlanApproval.Decision.APPROVE, review.fingerprint())));
     }
 }

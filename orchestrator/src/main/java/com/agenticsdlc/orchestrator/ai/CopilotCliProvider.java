@@ -128,7 +128,7 @@ public final class CopilotCliProvider implements AiProvider {
     private void configureEnvironment(Map<String, String> env) {
         env.keySet().removeIf(key -> {
             String k = key.toUpperCase(Locale.ROOT);
-            return k.startsWith("COPILOT_ALLOW_") || k.equals("COPILOT_CUSTOM_INSTRUCTIONS_DIRS")
+            return k.equals("AGENTIC_GOVERNANCE_TOKEN") || k.equals("AGENTIC.GOVERNANCE.TOKEN") || k.startsWith("COPILOT_ALLOW_") || k.equals("COPILOT_CUSTOM_INSTRUCTIONS_DIRS")
                     || k.equals("COPILOT_ENABLE_MEMORY") || k.equals("COPILOT_ASSISTED_APPROVAL");
         });
         env.put("COPILOT_AUTO_UPDATE", "false");
