@@ -10,9 +10,9 @@ Status meanings:
 
 | Capability ID | Capability | Status | Evidence / validation |
 |---|---|---|---|
-| RU-001 | Requirement understanding | PARTIAL_IMPLEMENTED | The opt-in AI requirement agent validates structured output and persists normalized requirements; live analysis and semantic acceptance still require validation. |
-| AR-001 | Ambiguity resolution | PARTIAL_IMPLEMENTED | Versioned questions and answers, AWAITING_CLARIFICATION and bounded rounds; complete ambiguous engineering scenario pending. |
-| TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
+| RU-001 | Requirement understanding | PARTIAL_IMPLEMENTED | The opt-in AI requirement agent validates structured output and persists normalized requirements; live analysis verified on the clarified new-development scenario. Full scenario execution pending. |
+| AR-001 | Ambiguity resolution | PARTIAL_IMPLEMENTED | Live versioned clarification reached PLANNING with five answers and no remaining questions; complete ambiguous engineering scenario pending. |
+| TD-001 | Task decomposition | PARTIAL_IMPLEMENTED | AI proposes dependency-linked tasks; schema, graph and acceptance mapping validated. Human approval, registration and execution pending. |
 | BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
 | DG-001 | Dependency graph | IMPLEMENTED_NOT_VERIFIED | Immutable Kahn graph with hash-based edge deduplication, immediate and transitive traversal; local graph tests. |
 | EG-001 | Entry and exit gates | PARTIAL_IMPLEMENTED | Synthetic gates enforce eligibility, persisted prerequisites, attempt limits, low-risk-only policy, result identity, output and evidence markers; real artifact and approval verification pending. |
@@ -20,7 +20,7 @@ Status meanings:
 | SY-001 | Synchronization | IMPLEMENTED_NOT_VERIFIED | Incremental prerequisite counters release work after committed results; independent persisted prerequisite checks. |
 | PW-001 | Persistent workflow state | IMPLEMENTED_NOT_VERIFIED | Durable H2 state, optimistic locking, short transactions and startup safe-stop; no automatic replay. |
 | XC-001 | Cross-stage context | PARTIAL_IMPLEMENTED | Committed synthetic upstream outputs transfer to dependent tasks; real agent context and versioned decision integration pending. |
-| DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Architecture decision entities and plan-version repository queries exist; no full lineage graph or audit service exists. |
+| DL-001 | Decision lineage | PARTIAL_IMPLEMENTED | Proposed architecture decisions and planning context persist with plan version and source-analysis correlation; full lineage and audit pending. |
 | HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
 | BR-001 | Bounded retries | PARTIAL_IMPLEMENTED | WorkflowTask validates and bounds additional retry attempts, but no retry scheduler or execution policy is implemented. |
 | FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
@@ -31,12 +31,12 @@ Status meanings:
 | MET-001 | Success rate, retry and rollback frequency | NOT_IMPLEMENTED | No metrics collection or reporting implementation is present. |
 | MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
 | DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
-| AI-001 | AI transport | IMPLEMENTED_NOT_VERIFIED | Provider abstraction, restricted CLI adapter, fixed opt-in smoke test and offline subprocess tests. Live Copilot CLI connectivity from Java requires local verification. |
+| AI-001 | AI transport | IMPLEMENTED_NOT_VERIFIED | Provider abstraction, restricted CLI adapter, fixed opt-in smoke test and offline subprocess tests. Live Copilot CLI connectivity from Java was verified for Phase 4.1. |
 | GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
 | TEST-001 | Unit and integration testing | IMPLEMENTED_NOT_VERIFIED | Existing and new regression test sources; rerun Maven after applying replacement files. |
 | RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
 | SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
-| RISK-001 | Risks, assumptions, limitations and trade-offs | PARTIAL_IMPLEMENTED | Requirement analysis captures risks and assumptions; architecture trade-offs and final engineering outcome pending. |
+| RISK-001 | Risks, assumptions, limitations and trade-offs | PARTIAL_IMPLEMENTED | Requirement analysis and Phase 5A proposals capture risks and architecture trade-offs; final engineering outcome pending. |
 
 ## Validation status
 
@@ -45,3 +45,8 @@ A previous local build had 42 passing tests. That result predates this scheduler
 Phase 4.1 validation: production sources compiled with `javac --release 17` using the supplied runtime dependencies. A standalone local subprocess harness exercised successful responses, disabled mode, missing executable, authentication/quota/nonzero errors, empty responses, output bounds, dual-stream draining, timeout, interruption, concurrency limits and prompt bounds. Spring Boot configuration binding and the smoke runner were exercised with a local fixture returning `AGENT_READY`. This does not establish live Copilot authentication or permission behavior. Run the full Maven suite and real CLI smoke test locally before marking the transport verified.
 
 Phase 4.1 local evidence supplied by the developer: 57 tests passed with zero failures, errors or skips; authenticated CLI smoke test passed (one observed provider duration 4738 ms). This predates Phase 4.2. Phase 4.2 production source compiled with Java 17 compatibility using bundled runtime dependencies. Spring Boot/H2 REST checks with a deterministic local executable fixture passed for clear analysis, clarification history, stale clarification rejection, duplicate analysis rejection, invalid JSON failure, synthetic bypass rejection and a separate synthetic workflow completion. These checks are not a live AI analysis or a full Maven test run. Nine new regression test methods were added; run `mvn clean verify` and perform live requirement analysis before asserting verification.
+
+
+Phase 4.2 local evidence supplied by the developer: 66 tests passed with zero failures, errors or skips. An authenticated CLI analysis returned five clarification questions (11357 ms); the version 2 clarification round succeeded (12837 ms) and reached PLANNING. Earlier failed invocations were preserved. These are individual timings, not benchmarks.
+
+Phase 5A: Java production sources compiled with `javac --release 17`. A local subprocess fixture with real Spring Boot/H2 verified successful analysis-to-proposal transition, five-task proposal persistence, duplicate rejection and synthetic bypass rejection. Seven new JUnit regression test methods are included; the complete Maven suite and live AI architecture generation have not yet been executed. Expected total is 73 tests if the prior 66 remain unchanged. No source inspection, approval or task execution is claimed.

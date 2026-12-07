@@ -54,7 +54,9 @@ Windows PowerShell (from repository root):
 
 ```powershell
 copilot --version
-$env:AGENTIC_AI_EXECUTABLE = (Get-Command copilot -CommandType Application -ErrorAction Stop).Source
+$cli = Get-Command copilot -CommandType Application -ErrorAction SilentlyContinue
+$env:AGENTIC_AI_EXECUTABLE = if ($cli) { $cli.Source } else { "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe" }
+if (-not (Test-Path $env:AGENTIC_AI_EXECUTABLE)) { throw 'Set AGENTIC_AI_EXECUTABLE to your installed copilot.exe path' }
 mvn -pl orchestrator spring-boot:run "-Dspring-boot.run.arguments=--spring.main.web-application-type=none --spring.datasource.url=jdbc:h2:mem:ai-smoke --agentic.ai.enabled=true --agentic.ai.smoke-test=true"
 ```
 
@@ -93,9 +95,11 @@ After the connectivity check, start the server with AI enabled. Each analysis/cl
 Windows PowerShell, first terminal (repository root):
 
 ```powershell
-$env:AGENTIC_AI_EXECUTABLE = (Get-Command copilot -CommandType Application -ErrorAction Stop).Source
+$cli = Get-Command copilot -CommandType Application -ErrorAction SilentlyContinue
+$env:AGENTIC_AI_EXECUTABLE = if ($cli) { $cli.Source } else { "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe" }
+if (-not (Test-Path $env:AGENTIC_AI_EXECUTABLE)) { throw 'Set AGENTIC_AI_EXECUTABLE to your installed copilot.exe path' }
 $env:AGENTIC_AI_ENABLED = 'true'
-mvn -pl orchestrator spring-boot:run
+mvn -pl orchestrator spring-boot:run "-Dspring-boot.run.jvmArguments=-Djdk.lang.Process.allowAmbiguousCommands=false"
 ```
 
 Second terminal:
@@ -144,3 +148,29 @@ curl -fsS -X POST "$base/$id/requirements/clarify" -H 'Content-Type: application
 ```
 
 Disabled or unavailable providers return a sanitized error. Invalid model JSON is rejected, not silently repaired; failed analysis is terminal in this phase. Inspect the persisted history with GET /requirements/analysis and create a fresh workflow to try again. No automatic retries are implemented. Input plus cumulative clarification history must fit the configured prompt byte budget; oversized requests are rejected before changing state. Analysis POSTs are synchronous; concurrent calls are bounded by the provider. The synthetic execution endpoint is intentionally blocked on AI-analyzed workflows until governed planning is implemented. Do not expose this unauthenticated service publicly.
+
+
+## Generate an architecture and task proposal (Phase 5A)
+
+Use a successfully analyzed GREENFIELD workflow, or an AMBIGUOUS workflow clarified as new development, in PLANNING status. Keep the existing H2 database and restart from the same project directory. Use the AI-enabled startup above. On Windows, the JVM argument shown above supports stricter process argument handling; the successful live clarification used this option and the absolute executable path. The root cause of the earlier CLI failure was not isolated.
+
+PowerShell (second terminal):
+
+```powershell
+$base = 'http://127.0.0.1:8080/api/v1/workflows'
+$id = 'REPLACE_WITH_EXISTING_PLANNING_WORKFLOW_ID'
+$plan = Invoke-RestMethod -Method Post -Uri "$base/$id/planning/generate"
+$plan | ConvertTo-Json -Depth 30
+Invoke-RestMethod -Uri "$base/$id/planning" | ConvertTo-Json -Depth 30
+```
+
+Linux/macOS:
+
+```bash
+base=http://127.0.0.1:8080/api/v1/workflows
+id=REPLACE_WITH_EXISTING_PLANNING_WORKFLOW_ID
+curl -fsS -X POST "$base/$id/planning/generate"
+curl -fsS "$base/$id/planning"
+```
+
+A successful response is AWAITING_APPROVAL. Inspect `attempts[-1].proposal.tasks`, including `dependsOn` and one-based acceptance-criteria references. These are proposals, not runnable tasks; the existing execution graph endpoint does not show them until a later approval/registration implementation. There is deliberately no approval or execution action in this milestone. Duplicate proposals for the same version are rejected. Failure is terminal; inspect GET /planning before creating a fresh workflow. Source inspection is not implemented and BROWNFIELD planning is rejected. Do not submit confidential data.

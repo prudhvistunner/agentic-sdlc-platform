@@ -117,3 +117,8 @@ The AI transport is disabled by default. Follow [SETUP.md](docs/SETUP.md#optiona
 ## Real requirement analysis (Phase 4.2)
 
 Enable the authenticated local AI provider and submit a new workflow. See [SETUP.md](docs/SETUP.md#real-requirement-analysis) for Windows and Linux/macOS commands. The requirement agent returns normalized requirements, functional and non-functional requirements, constraints, assumptions, acceptance criteria, risks and clarification questions. Analysis and human answers are persisted per requirement version. Material ambiguities pause the workflow; a validated response with no questions moves it to PLANNING. AI outputs are proposals, not verified requirements or human approvals. This stage does not generate code or execute the plan. Synthetic demos must use separate workflows.
+
+
+## AI architecture and task proposal (Phase 5A)
+
+After live requirement analysis reaches PLANNING, use `POST /api/v1/workflows/{id}/planning/generate` to generate a structured architecture, decisions, API and data-flow proposal, and dependency-linked engineering tasks. Read the stored proposal using `GET /api/v1/workflows/{id}/planning`. The validated proposal moves the workflow to AWAITING_APPROVAL without registering or executing tasks. See [local setup](docs/SETUP.md#generate-an-architecture-and-task-proposal-phase-5a). Brownfield inspection, actual approvals, code generation and execution are not included yet.
