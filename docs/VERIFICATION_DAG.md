@@ -1,0 +1,17 @@
+# Executable verification DAG (Phase 9A)
+
+This is a bounded, executable verification subgraph for the existing reviewed URL-shortener build, not the AI-generated implementation DAG. It uses persisted source bytes and does not edit the checked-out target or deploy it.
+
+1. `ARTIFACT_INTEGRITY` recomputes the manifest SHA-256 from the stored reviewed build snapshot. A mismatch blocks all subsequent nodes.
+2. Three dependency-ready checks are dispatched concurrently (at most three workers per run): `SECURITY_PROBE`, `DOCUMENTATION_CHECK`, and `PERFORMANCE_EVIDENCE_CHECK`. The independent security harness is injected only into an isolated temporary Maven workspace; it tests management authentication, invalid URL persistence, expiry, forwarded-address limiter bypass and health/sensitive actuator access. The README check verifies structural markers only. Performance re-parses the original operator-attested mixed-load transcript and its hash; it is not an independent load measurement.
+3. `VERIFICATION_JOIN` is admitted only after all three predecessors persist PASSED. Failure blocks the join. This does not grant release approval.
+
+The API requires an operator token, active approved plan versions, a successful matching reviewed build, explicit execution consent, configured local Maven and a matching fingerprint. The probe's SHA-256 and every node's dependencies, status, timestamps and evidence are persisted. A run is bounded to one per process at a time, at most three attempts per build, and the existing Maven timeout. Successful runs cannot be duplicated. Restart interrupts incomplete runs and blocks pending nodes; it does not claim to roll back source changes or guarantee termination of detached external processes. This local process isolation is not an OS sandbox. Trust the Maven installation and the reviewed source before authorizing execution. Temporary build directories are retained for inspection. Maven may need network dependency resolution. The probe is specifically for the reviewed `com.example.shortener` application; other generated projects may fail it and need their own separately reviewed harness.
+
+## API
+
+`POST /api/v1/workflows/{id}/verification` with `X-Operator-Token` and JSON `{"buildId":"<successful build UUID>","reviewedFingerprint":"<exact reviewed SHA-256>","authorizeProbeExecution":true}`. It executes synchronously; allow at least the configured Maven deadline plus margin. `GET` on the same route returns persistent history. `GET /evidence` includes verification runs and an aggregate stage metric. Inspect each node status and evidence; HTTP 200 alone is not a successful verification.
+
+## Validation and limitations
+
+Production classes compiled using Java 17 release compatibility. A copied H2 database and deterministic process fixture exercised the API, overlapping branch intervals, join, source fingerprint, persistence and rejection paths; that fixture did not execute the actual independent test suite. The real five-test Maven probe and full regression suite must be run locally. The four DAG unit tests cover initial entry, parallel readiness, join gating and interruption. The separate 17-task implementation plan, complete greenfield and brownfield runs, release decision, real rollback, comprehensive dependency vulnerability scanning and exact 100 successful redirects/sec remain outstanding. No release readiness or production security certification is asserted.

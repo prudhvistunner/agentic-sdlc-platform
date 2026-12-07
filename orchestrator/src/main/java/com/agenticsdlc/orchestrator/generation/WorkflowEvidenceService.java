@@ -26,13 +26,13 @@ public class WorkflowEvidenceService {
                           Long workflowEndToEndMs,long elapsedSinceCreationMs,String rollbackFrequencyStatus) {}
     public record Build(UUID id,UUID generationId,int requirementVersion,int planVersion,String fingerprint,String status,Integer exitCode,Integer tests,Integer failures,Integer errors,Integer skipped) {}
     public record Report(UUID workflowId,String scenario,String status,int requirementVersion,int planVersion,Instant createdAt,Instant completedAt,
-                         List<Event> events,List<Build> builds,List<Performance> performanceEvidence,Metrics metrics,List<String> remainingGates,boolean releaseAuthorized) {}
+                         List<Event> events,List<Build> builds,List<Performance> performanceEvidence,List<VerificationService.View> verificationRuns,Metrics metrics,List<String> remainingGates,boolean releaseAuthorized) {}
     private final WorkflowRunRepository workflows; private final RequirementAnalysisRepository analyses; private final PlanningRepository plans;
     private final PlanApprovalRepository approvals; private final GenerationRepository generations; private final BuildValidationRepository builds;
-    private final PerformanceEvidenceRepository evidence;
+    private final PerformanceEvidenceRepository evidence; private final VerificationService verification;
     public WorkflowEvidenceService(WorkflowRunRepository workflows,RequirementAnalysisRepository analyses,PlanningRepository plans,
-            PlanApprovalRepository approvals,GenerationRepository generations,BuildValidationRepository builds,PerformanceEvidenceRepository evidence) {
-        this.workflows=workflows;this.analyses=analyses;this.plans=plans;this.approvals=approvals;this.generations=generations;this.builds=builds;this.evidence=evidence;
+            PlanApprovalRepository approvals,GenerationRepository generations,BuildValidationRepository builds,PerformanceEvidenceRepository evidence,VerificationService verification) {
+        this.workflows=workflows;this.analyses=analyses;this.plans=plans;this.approvals=approvals;this.generations=generations;this.builds=builds;this.evidence=evidence;this.verification=verification;
     }
     @Transactional
     public Performance submit(UUID workflowId,Submit req) {
@@ -66,11 +66,13 @@ public class WorkflowEvidenceService {
         generations.findByWorkflowIdOrderByStartedAtAsc(id).forEach(g->events.add(event("SOURCE_GENERATION",g.id,g.requirementVersion,g.planVersion,g.status.name(),g.startedAt,g.completedAt,g.failureCategory)));
         var attempts=builds.findByWorkflowIdOrderByStartedAtAsc(id);
         attempts.forEach(b->events.add(event("MAVEN_VALIDATION",b.id,b.requirementVersion,b.planVersion,b.status,b.startedAt,b.completedAt,b.reason)));
+        var verificationRuns=verification.history(id);
+        verificationRuns.forEach(v->events.add(event("VERIFICATION_DAG",v.id(),v.requirementVersion(),v.planVersion(),v.status(),v.startedAt(),v.completedAt(),null)));
         events.sort(Comparator.comparing(Event::startedAt));
         List<Build> buildViews=attempts.stream().map(b->new Build(b.id,b.generationId,b.requirementVersion,b.planVersion,b.fingerprint,b.status,b.exitCode,b.tests,b.failures,b.errors,b.skipped)).toList();
         return new Report(id,w.getScenarioType().name(),w.getStatus().name(),w.getRequirementVersion(),w.getPlanVersion(),w.getCreatedAt(),w.getCompletedAt(),List.copyOf(events),buildViews,
-                evidence.findByWorkflowIdOrderByRecordedAtAsc(id).stream().map(WorkflowEvidenceService::view).toList(),metrics(events,attempts,w.getCreatedAt(),w.getCompletedAt()),
-                List.of("Real task-level DAG execution is not evidenced by this report","Independent security validation and release decision not implemented here","Operator performance evidence is not independently measured by orchestrator","Sustained successful redirect throughput not measured by transcript","Dynamic re-planning and rollback not implemented here"),false);
+                evidence.findByWorkflowIdOrderByRecordedAtAsc(id).stream().map(WorkflowEvidenceService::view).toList(),verificationRuns,metrics(events,attempts,w.getCreatedAt(),w.getCompletedAt()),
+                List.of("AI-planned implementation tasks are not independently executed by the verification DAG","Separate release decision and comprehensive security assurance remain outstanding","Operator performance evidence is not independently measured by orchestrator","Sustained successful redirect throughput not measured by transcript","Runtime re-planning and rollback remain outstanding; pre-execution source re-planning is available separately"),false);
     }
     static Metrics metrics(List<Event> events,List<BuildValidationAttempt> attempts,Instant created,Instant completed) {
         Map<String,StageMetrics> stages=new LinkedHashMap<>();

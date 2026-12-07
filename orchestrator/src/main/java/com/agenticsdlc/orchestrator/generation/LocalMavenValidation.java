@@ -24,7 +24,9 @@ public class LocalMavenValidation {
         this.mavenHome=mavenHome; this.cache=cache; this.timeout=Math.max(30,Math.min(timeout,900));
     }
     boolean configured(){return !mavenHome.isBlank() && Files.isRegularFile(Path.of(mavenHome,"bin","m2.conf"));}
-    Result run(UUID id,GeneratedArtifact artifact) {
+    Result run(UUID id,GeneratedArtifact artifact) { return run(id,artifact,false); }
+    Result runSecurityProbe(UUID id,GeneratedArtifact artifact) { return run(id,artifact,true); }
+    private Result run(UUID id,GeneratedArtifact artifact,boolean securityProbe) {
         Path workspace=null; Process process=null; ExecutorService reader=null; Tail tail=new Tail();
         try {
             workspace=Files.createTempDirectory("agentic-build-"+id+"-").toAbsolutePath();
@@ -43,9 +45,10 @@ public class LocalMavenValidation {
             }
             String java=Path.of(System.getProperty("java.home"),"bin",System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")?"java.exe":"java").toString();
             String repo=cache.isBlank()?workspace.resolve("repository").toString():Path.of(cache).toAbsolutePath().normalize().toString();
-            List<String> cmd=List.of(java,"-Duser.home="+home,"-Dmaven.home="+maven,"-Dmaven.conf="+maven.resolve("conf"),"-Dclassworlds.conf="+maven.resolve("bin/m2.conf"),
+            List<String> cmd=new ArrayList<>(List.of(java,"-Duser.home="+home,"-Dmaven.home="+maven,"-Dmaven.conf="+maven.resolve("conf"),"-Dclassworlds.conf="+maven.resolve("bin/m2.conf"),
                     "-Dmaven.multiModuleProjectDirectory="+project,"-cp",boot.toString(),"org.codehaus.plexus.classworlds.launcher.Launcher",
-                    "-B","-ntp","-s",settings.toString(),"-gs",settings.toString(),"-Dmaven.repo.local="+repo,"-Dstyle.color=never","clean","verify");
+                    "-B","-ntp","-s",settings.toString(),"-gs",settings.toString(),"-Dmaven.repo.local="+repo,"-Dstyle.color=never","clean"));
+            if(securityProbe) { cmd.add("-Dtest=IndependentSecurityProbeTest"); cmd.add("test"); } else cmd.add("verify");
             ProcessBuilder pb=new ProcessBuilder(cmd).directory(project.toFile()).redirectErrorStream(true);
             var env=pb.environment(); var original=new HashMap<>(env); env.clear();
             for(var entry:original.entrySet()) if(Set.of("SYSTEMROOT","WINDIR","PATH","PATHEXT","COMSPEC","TEMP","TMP","TMPDIR","LANG").contains(entry.getKey().toUpperCase(Locale.ROOT))) env.put(entry.getKey(),entry.getValue());
@@ -57,7 +60,8 @@ public class LocalMavenValidation {
             drained.get(5,TimeUnit.SECONDS);
             int exit=process.exitValue(); Counts counts=reports(project.resolve("target/surefire-reports"));
             boolean pass=exit==0 && counts.tests()>counts.skipped() && counts.failures()==0 && counts.errors()==0 && counts.skipped()==0
-                    && Files.isDirectory(project.resolve("target"));
+                    && Files.isDirectory(project.resolve("target"))
+                    && (!securityProbe || (counts.tests()==5 && Files.isRegularFile(project.resolve("target/surefire-reports/TEST-com.example.shortener.IndependentSecurityProbeTest.xml"))));
             return result(pass?"PASSED":"FAILED",exit,counts,pass?null:exit!=0?"MAVEN_EXIT":"TEST_EVIDENCE_INCOMPLETE",workspace,tail);
         } catch(InterruptedException e) { Thread.currentThread().interrupt(); return result("INTERRUPTED",null,new Counts(0,0,0,0),"INTERRUPTED",workspace,tail); }
         catch(Exception e) { return result("FAILED",null,new Counts(0,0,0,0),"VALIDATION_ERROR_"+e.getClass().getSimpleName(),workspace,tail); }
