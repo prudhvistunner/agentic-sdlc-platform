@@ -19,8 +19,14 @@ import java.time.Duration;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties={"agentic.ai.enabled=true","agentic.ai.smoke-test=false",
-    "spring.datasource.url=jdbc:h2:mem:planning-test;DB_CLOSE_DELAY=-1","spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties = {
+    "agentic.ai.enabled=true",
+    "agentic.ai.smoke-test=false",
+    "agentic.brownfield.root=",
+    "agentic.brownfield.files=",
+    "spring.datasource.url=jdbc:h2:mem:planning-test;DB_CLOSE_DELAY=-1",
+    "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 @ActiveProfiles("test")
 @Import(PlanningIntegrationTests.Fixture.class)
 class PlanningIntegrationTests {
