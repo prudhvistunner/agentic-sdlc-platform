@@ -70,3 +70,10 @@ Runtime verification used a deterministic AI subprocess fixture and Spring Boot/
 Phase 5B and Phase 6 live evidence: selected Java files were fingerprinted and quoted in the brownfield plan; the live 17-task plan received an explicit version-bound APPROVE decision. Local Maven verification completed with 81 tests, zero failures/errors/skips after isolating brownfield environment properties in the planning tests. No real source execution was claimed.
 
 Phase 7A: production compilation with Java 17 compatibility and local Spring Boot/H2 fixture checks exercised operator authentication, unapproved generation rejection, approved artifact generation, duplicate generation rejection, authenticated ZIP download, synthetic execution rejection, persistence across restart and synthetic cancellation rejection. The fixture output is deliberately not runnable; these checks validate the transport and governance, not the target application. Four new regression methods are included (85 tests expected, not verified). Authenticated Copilot generation and review/build of the actual target remain outstanding. The batch generation path is not real DAG execution and does not provide independent release authorization or complete greenfield/brownfield/ambiguous scenarios.
+
+### Phase 7B validation evidence boundary
+
+- Reviewed artifact lineage: original generated files preserved; reviewed snapshot and fingerprint tied to workflow, plan and generation versions.
+- Build execution and test evidence: local Maven `clean verify` and actual Surefire counters, explicitly authorized, persisted. Live Maven validation pending until operator executes it.
+- Safety: fixed command, limited environment, bounded attempts and duration; not OS isolation. Review is mandatory before enabling execution.
+- Still outstanding: full real task-level DAG, independent security/functional/load validation, release authorization, dynamic re-planning, rollback and full demonstration scenarios. Do not claim them from the build result alone.

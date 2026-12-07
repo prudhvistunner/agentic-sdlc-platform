@@ -1,0 +1,37 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: create-drop
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+
+app:
+  base-url: http://localhost:8081
+  security:
+    username: admin
+    password: test-password
+  code:
+    max-attempts: 5
+  cache:
+    max-size: 1000
+    ttl-seconds: 300
+  clicks:
+    queue-capacity: 1000
+    flush-interval-ms: 3600000
+  rate-limit:
+    max-keys: 1000
+    redirect-capacity: 100000
+    redirect-refill-per-second: 100000
+    management-capacity: 100000
+    management-refill-per-second: 100000
+  retention:
+    cron: "0 30 3 * * *"

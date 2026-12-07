@@ -261,3 +261,18 @@ Invoke-WebRequest -UseBasicParsing -Uri "$base/$id/generation/archive" -Headers 
 ```
 
 Expected generation state: GENERATED; workflow state: VALIDATING. The file list and SHA-256 hashes are derived by the server; buildVerified and releaseAuthorized remain false. Use an empty review directory outside the repository for extraction. Do not build or run generated source until its POM, configuration, code, and tests are reviewed. Treat generated Maven scripts and Java source as untrusted executable input, regardless of path validation. No automatic build execution, deployment, or publish is performed. On failure inspect the authenticated GET `/generation`; do not repeat POST against a failed plan. Use a fresh workflow for a subsequent attempt. Existing approval decisions are persisted, so a token rotation does not require re-approval. The existing synthetic cancellation endpoint is restricted to synthetic workflows. A restart safe-stops interrupted generation without replay; persisted generated artifacts awaiting validation survive restart. The CLI call is synchronous and can consume AI credits.
+
+### Reviewed target validation (Phase 7B)
+
+From the repository root, with Spring Boot stopped, set the following in PowerShell 5.1. This runs only after explicitly authorizing the reviewed artifact fingerprint. Review the target's Java files, tests, and POM before enabling. Use a disposable environment for untrusted code.
+
+```powershell
+$env:AGENTIC_VALIDATION_SOURCE = (Resolve-Path .\url-shortener).Path
+$env:AGENTIC_VALIDATION_MAVEN_HOME = Split-Path (Split-Path (Get-Command mvn.cmd -ErrorAction Stop).Source -Parent) -Parent
+$env:AGENTIC_VALIDATION_ENABLED = 'true'
+$env:AGENTIC_VALIDATION_TIMEOUT_SECONDS = '600'
+# Optional: a disposable Maven repository (not your private/shared cache).
+# $env:AGENTIC_VALIDATION_MAVEN_REPO = 'C:\temp\agentic-validation-m2'
+```
+
+Keep the existing AI and operator-token configuration. Use a fresh token on restart. Start the orchestrator using the Windows JVM argument configuration in the earlier setup instructions. In a second terminal, use the operator headers and the workflow ID of the existing generated artifact. GET `/api/v1/workflows/{id}/validation/review` returns original and reviewed fingerprints and changed paths. POST `/api/v1/workflows/{id}/validation` with `generationId`, `reviewedFingerprint` and `reviewedForExecution: true` explicitly approves execution of that exact snapshot. GET `/api/v1/workflows/{id}/validation` returns persistent history including actual process exit status, Surefire counts and a bounded output tail. Build uses a fresh temp directory, separate Maven settings, and an isolated repository by default; first-time Maven dependency resolution requires access to Maven Central. Retain the returned workspace for troubleshooting; remove it manually when no longer needed. Never share logs containing private values. The generated target is a separate Maven project, not a root aggregator module.
