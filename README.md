@@ -142,3 +142,7 @@ This is generation, not autonomous execution of the dependency graph. No model-p
 ### Reviewed URL shortener and actual build gate
 
 `url-shortener/` contains the human-reviewed revision of the AI-generated prototype, distinct from the original immutable generation record. See [setup](docs/SETUP.md) for fingerprint-bound, operator-authorized local Maven validation and [architecture](docs/ARCHITECTURE.md) for limitations. The target is independently built, not part of the root Maven aggregator. Build success alone is not release authorization. Never run unreviewed generated code on a machine containing secrets.
+
+### Task-scoped source drafting (optional)
+
+See [task drafting and dependency admission](docs/TASK_DRAFT_EXECUTION.md) for the new-project lane, its gates, recovery behavior, and validation limits.

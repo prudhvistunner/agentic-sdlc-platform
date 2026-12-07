@@ -26,13 +26,13 @@ public class WorkflowEvidenceService {
                           Long workflowEndToEndMs,long elapsedSinceCreationMs,String rollbackFrequencyStatus) {}
     public record Build(UUID id,UUID generationId,int requirementVersion,int planVersion,String fingerprint,String status,Integer exitCode,Integer tests,Integer failures,Integer errors,Integer skipped) {}
     public record Report(UUID workflowId,String scenario,String status,int requirementVersion,int planVersion,Instant createdAt,Instant completedAt,
-                         List<Event> events,List<Build> builds,List<Performance> performanceEvidence,List<VerificationService.View> verificationRuns,List<PrototypeHandoffService.Decision> prototypeHandoffDecisions,Metrics metrics,List<String> remainingGates,boolean releaseAuthorized) {}
+                         List<Event> events,List<Build> builds,List<Performance> performanceEvidence,List<VerificationService.View> verificationRuns,List<PrototypeHandoffService.Decision> prototypeHandoffDecisions,List<TaskDraftService.View> taskDraftRuns,Metrics metrics,List<String> remainingGates,boolean releaseAuthorized) {}
     private final WorkflowRunRepository workflows; private final RequirementAnalysisRepository analyses; private final PlanningRepository plans;
     private final PlanApprovalRepository approvals; private final GenerationRepository generations; private final BuildValidationRepository builds;
-    private final PerformanceEvidenceRepository evidence; private final VerificationService verification; private final PrototypeHandoffService handoff;
+    private final PerformanceEvidenceRepository evidence; private final VerificationService verification; private final PrototypeHandoffService handoff; private final TaskDraftService drafts;
     public WorkflowEvidenceService(WorkflowRunRepository workflows,RequirementAnalysisRepository analyses,PlanningRepository plans,
-            PlanApprovalRepository approvals,GenerationRepository generations,BuildValidationRepository builds,PerformanceEvidenceRepository evidence,VerificationService verification,PrototypeHandoffService handoff) {
-        this.workflows=workflows;this.analyses=analyses;this.plans=plans;this.approvals=approvals;this.generations=generations;this.builds=builds;this.evidence=evidence;this.verification=verification;this.handoff=handoff;
+            PlanApprovalRepository approvals,GenerationRepository generations,BuildValidationRepository builds,PerformanceEvidenceRepository evidence,VerificationService verification,PrototypeHandoffService handoff,TaskDraftService drafts) {
+        this.workflows=workflows;this.analyses=analyses;this.plans=plans;this.approvals=approvals;this.generations=generations;this.builds=builds;this.evidence=evidence;this.verification=verification;this.handoff=handoff;this.drafts=drafts;
     }
     @Transactional
     public Performance submit(UUID workflowId,Submit req) {
@@ -71,8 +71,8 @@ public class WorkflowEvidenceService {
         events.sort(Comparator.comparing(Event::startedAt));
         List<Build> buildViews=attempts.stream().map(b->new Build(b.id,b.generationId,b.requirementVersion,b.planVersion,b.fingerprint,b.status,b.exitCode,b.tests,b.failures,b.errors,b.skipped)).toList();
         return new Report(id,w.getScenarioType().name(),w.getStatus().name(),w.getRequirementVersion(),w.getPlanVersion(),w.getCreatedAt(),w.getCompletedAt(),List.copyOf(events),buildViews,
-                evidence.findByWorkflowIdOrderByRecordedAtAsc(id).stream().map(WorkflowEvidenceService::view).toList(),verificationRuns,handoff.history(id),metrics(events,attempts,w.getCreatedAt(),w.getCompletedAt()),
-                List.of("AI-planned implementation tasks are not independently executed by the verification DAG","Full release authorization remains blocked; limited prototype handoff decisions are recorded separately; comprehensive security assurance remains outstanding","Operator performance evidence is not independently measured by orchestrator","Sustained successful redirect throughput not measured by transcript","Runtime re-planning and rollback remain outstanding; pre-execution source re-planning is available separately"),false);
+                evidence.findByWorkflowIdOrderByRecordedAtAsc(id).stream().map(WorkflowEvidenceService::view).toList(),verificationRuns,handoff.history(id),drafts.history(id),metrics(events,attempts,w.getCreatedAt(),w.getCompletedAt()),
+                List.of("Task drafting may generate per-task source patches; execution-only tasks and acceptance criteria still require independent validation","Full release authorization remains blocked; limited prototype handoff decisions are recorded separately; comprehensive security assurance remains outstanding","Operator performance evidence is not independently measured by orchestrator","Sustained successful redirect throughput not measured by transcript","Runtime re-planning and rollback remain outstanding; pre-execution source re-planning is available separately"),false);
     }
     static Metrics metrics(List<Event> events,List<BuildValidationAttempt> attempts,Instant created,Instant completed) {
         Map<String,StageMetrics> stages=new LinkedHashMap<>();
