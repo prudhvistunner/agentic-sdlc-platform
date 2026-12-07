@@ -1,0 +1,58 @@
+server:
+  port: 8081
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: url-shortener
+  datasource:
+    url: jdbc:h2:file:./data/shortener
+    username: sa
+    password: ""
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      show-details: never
+
+logging:
+  file:
+    name: logs/shortener.log
+  logback:
+    rollingpolicy:
+      max-file-size: 10MB
+      max-history: 14
+
+app:
+  base-url: http://localhost:8081
+  security:
+    username: ${APP_SECURITY_USERNAME:admin}
+    password: ${APP_SECURITY_PASSWORD:}
+  code:
+    max-attempts: 5
+  cache:
+    max-size: 100000
+    ttl-seconds: 300
+  clicks:
+    queue-capacity: 100000
+    flush-interval-ms: 1000
+  rate-limit:
+    max-keys: 100000
+    redirect-capacity: 200
+    redirect-refill-per-second: 150
+    management-capacity: 30
+    management-refill-per-second: 10
+  retention:
+    cron: "0 30 3 * * *"
+    click-days: 365
+  seed:
+    count: 100000
+    codes-file: target/seed-codes.txt

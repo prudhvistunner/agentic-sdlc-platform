@@ -1,0 +1,25 @@
+digraph G {
+ graph [rankdir=TB,bgcolor="white",pad=.15,nodesep=.24,ranksep=.42,fontname="DejaVu Sans",fontsize=16,labelloc=t,label="URL shortener | level-1 data flow"];
+ node [shape=box,style="rounded,filled",fillcolor="#EFF5FA",color="#7890A8",fontname="DejaVu Sans",fontsize=11,margin=".12,.09"];
+ edge [color="#52677A",fontname="DejaVu Sans",fontsize=9,arrowsize=.65];
+ admin [label="Authenticated management client",shape=box,fillcolor="#E3F3ED"];
+ visitor [label="Public redirect client",shape=box,fillcolor="#E3F3ED"];
+ filters [label="1. Rate limit / security filters\nBasic auth on management APIs"];
+ create [label="2. Create / metadata / delete\nValidate URI; random code; tombstone"];
+ redirect [label="3. Resolve redirect\nCheck cache, expiry and deletion"];
+ analytics [label="4. Read daily aggregates\nAuthenticated analytics"];
+ cache [label="D1. Bounded Caffeine cache",shape=cylinder,fillcolor="#E6EEF7"];
+ links [label="D2. H2 link records\nUnique code + expiry + tombstone",shape=cylinder,fillcolor="#E6EEF7"];
+ queue [label="D3. Bounded click queue\nCode + UTC day",shape=cylinder,fillcolor="#E6EEF7"];
+ flush [label="5. Aggregate / flush\nRetention + dropped-event metric"];
+ counts [label="D4. H2 daily click counts",shape=cylinder,fillcolor="#E6EEF7"];
+ logs [label="D5. Audit log / Actuator metrics",shape=cylinder,fillcolor="#E6EEF7"];
+ {rank=same;admin;visitor};admin -> filters [label="POST / GET / DELETE"]; visitor -> filters [label="GET /{code}"];
+ filters -> create;filters -> redirect;filters -> analytics;
+ {rank=same;create;redirect;analytics}; create -> links [dir=both,label="write / lookup"]; create -> cache [label="invalidate"];
+ redirect -> cache [dir=both,label="hit / miss"];redirect -> links [dir=both,label="fallback"];redirect -> queue [label="successful 302 event"];
+ queue -> flush -> counts; analytics -> counts [dir=both,label="daily totals"]; analytics -> links [label="existence check"];
+ filters -> logs [style=dashed,constraint=false];create -> logs [style=dashed];flush -> logs [style=dashed];
+ redirect -> visitor [constraint=false,label="302 Location / 404 / 410 / 429",style=dashed];
+ create -> admin [constraint=false,label="201 / 200 / 204 / 400",style=dashed]; analytics -> admin [constraint=false,label="aggregate JSON",style=dashed];
+}

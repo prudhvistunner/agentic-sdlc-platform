@@ -1,36 +1,26 @@
-# Requirements Traceability
+# Requirements traceability | delivery snapshot
 
-All listed capabilities are proposed capabilities for the platform. Status is based on repository implementation evidence only.
+Evidence is scoped to the actual local prototype and dated 7 December 2026. Tests and fixture demonstrations are distinct from authenticated Copilot execution. See [delivery evidence](DELIVERY_EVIDENCE.md).
 
-| Capability ID | Capability | Status | Evidence / validation |
-|---|---|---|---|
-| RU-001 | Requirement understanding | NOT_IMPLEMENTED | No requirement-understanding component is implemented. |
-| AR-001 | Ambiguity resolution | NOT_IMPLEMENTED | No ambiguity-resolution workflow or API is implemented. |
-| TD-001 | Task decomposition | NOT_IMPLEMENTED | No decomposition engine is implemented. |
-| BC-001 | Brownfield codebase reasoning | NOT_IMPLEMENTED | No repository analysis or codebase reasoning agent is implemented. |
-| DG-001 | Dependency graph | NOT_IMPLEMENTED | No dependency graph model or scheduler is implemented. |
-| EG-001 | Entry and exit gates | NOT_IMPLEMENTED | No gate model or enforcement logic is implemented. |
-| EP-001 | Sequential and parallel execution | NOT_IMPLEMENTED | No execution scheduler is implemented. |
-| SY-001 | Synchronization | NOT_IMPLEMENTED | No join or synchronization mechanism is implemented. |
-| PW-001 | Persistent workflow state | NOT_IMPLEMENTED | H2 configuration exists, but no workflow entities or persistence implementation are present. |
-| XC-001 | Cross-stage context | NOT_IMPLEMENTED | No cross-stage context model or transfer mechanism is implemented. |
-| DL-001 | Decision lineage | NOT_IMPLEMENTED | No decision records or lineage graph are implemented. |
-| HA-001 | Human approvals | NOT_IMPLEMENTED | No approval domain, API, or enforcement is implemented. |
-| BR-001 | Bounded retries | NOT_IMPLEMENTED | No retry policy or executor is implemented. |
-| FB-001 | Fallback | NOT_IMPLEMENTED | No fallback policy or implementation is present. |
-| RB-001 | Rollback | NOT_IMPLEMENTED | No rollback mechanism is implemented. |
-| SS-001 | Safe-stop | NOT_IMPLEMENTED | No safe-stop mechanism is implemented. |
-| SCC-001 | Security, compliance and change control | NOT_IMPLEMENTED | No security, compliance, or change-control policy implementation is present. |
-| AL-001 | Audit logging and traceability | NOT_IMPLEMENTED | No audit event model or logging implementation is present. |
-| MET-001 | Success rate, retry and rollback frequency | NOT_IMPLEMENTED | No metrics collection or reporting implementation is present. |
-| MET-002 | MTTR and end-to-end latency | NOT_IMPLEMENTED | No timing or MTTR measurement implementation is present. |
-| DR-001 | Dynamic replanning | NOT_IMPLEMENTED | No replanning logic is implemented. |
-| GEN-001 | Code, API and schema generation | NOT_IMPLEMENTED | No generation tools or workflows are implemented. |
-| TEST-001 | Unit and integration testing | NOT_IMPLEMENTED | Foundation context and health test sources exist; no implementation tests or execution evidence beyond source review are claimed. |
-| RD-001 | Documentation and release readiness | NOT_IMPLEMENTED | The architecture and traceability documents exist, but release-readiness workflow and validation are not implemented. |
-| SCN-001 | Greenfield, brownfield and ambiguous scenarios | NOT_IMPLEMENTED | No scenario engine or scenario-specific workflows are implemented. |
-| RISK-001 | Risks, assumptions, limitations and trade-offs | NOT_IMPLEMENTED | No structured risk, assumption, limitation, or trade-off domain is implemented. |
+| Capability | Implementation and demonstrated boundary |
+|---|---|
+| Requirement analysis and ambiguity resolution | Live analysis, five-question ambiguous clarification, persistent normalized requirements and versions |
+| Decomposition and architecture | Live structured task graphs, API/data-flow/ADR proposals, strict coverage and cycle checks |
+| Brownfield reasoning | Selected Java source paths/hash and exact evidence; no complete implementation of brownfield change |
+| Dynamic replanning | Live pre-execution source change from overwrite to first-write-wins; V1 to V2, 11 to 13 tasks, new approval pending |
+| Dependency enforcement and parallelism | Synthetic scheduler integration suite; real 5-node verification graph with overlapping branches and join; actual task drafting starts in dependency order |
+| AI implementation / context | Live 36-file batch generation; separate greenfield T1 generated 3 files, T2 ready; complete per-task implementation and validation not demonstrated |
+| Human approvals / governance | Plan/version/fingerprint gate, stale/duplicate rejection; explicit reviewed build consent and separate prototype handoff approval |
+| Code, tests, documentation | Runnable reviewed target and generated test/docs; original 36-file manifest preserved |
+| Functional URL shortener | Creation, redirect, expiry, metadata, deletion, analytics, validation, auth, rate limiting, health and metrics |
+| Automated validation | 112 orchestrator, 35 target tests; independent 5-test security probe; README structural check only |
+| Reliability / recovery | Live planning recovered after two rejected AI responses, duplicate retry rejected; safe-stop and candidate rejection tested; no actual deployment rollback |
+| Audit and metrics | Persistent stage histories, IDs, source hashes, approvals, build evidence and stage success rates; build recovery metric only, full workflow completion latency and actual rollback frequency not measured |
+| Performance | 100k seeded links, 6k mixed requests, zero unexpected, redirect p95 5.20 ms; sustained successful redirect throughput not established |
+| Release readiness | Exact source ZIP approved for local prototype; full release authorization deliberately false |
+| Three scenarios | Ambiguous through handoff; brownfield through replanning; greenfield through T1 draft; not three full end-to-end runs |
+| Setup and engineering summary | Root README, setup, architecture/DFD, evidence and this traceability map; specialist phase notes retained |
 
-## Validation status
+## Scope and limitations
 
-No build or test execution has been represented as validation in this document. Capability status will change only when corresponding implementation and evidence exist.
+The system is a single-node local prototype. It does not provide automatic deployment, production RBAC, comprehensive vulnerability scanning, live rollback or automatic replanning of running tasks. The synthetic graph is not evidence of execution of real AI-planned implementation tasks. Generated source and build files require independent review and explicit execution consent. Full release is intentionally blocked. The source ZIP handoff does not imply production readiness.

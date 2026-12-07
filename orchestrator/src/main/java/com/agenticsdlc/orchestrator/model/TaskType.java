@@ -1,0 +1,13 @@
+package com.agenticsdlc.orchestrator.model;
+
+public enum TaskType {
+    REQUIREMENT_ANALYSIS,
+    CODEBASE_ANALYSIS,
+    ARCHITECTURE_DESIGN,
+    TASK_PLANNING,
+    IMPLEMENTATION,
+    TESTING,
+    SECURITY_VALIDATION,
+    DOCUMENTATION,
+    RELEASE_READINESS
+}
